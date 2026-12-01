@@ -3353,7 +3353,24 @@ function qrHace(isoTs, hoy) {
   return "Hace " + n + " días";
 }
 function qrNum(n) { return String(Math.round(num(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-function qrDec(x) { return (Math.round(num(x) * 10) / 10).toFixed(1); }
+// Un decimal; dos cuando es menos de 1 (1 lectura en 30 dias es 0.03, no 0.0).
+function qrDec(x) { var n = num(x); return n > 0 && n < 1 ? (Math.round(n * 100) / 100).toFixed(2) : (Math.round(n * 10) / 10).toFixed(1); }
+function qrPl(n, uno, varios) { return h(n) + " " + (num(n) === 1 ? uno : varios); }
+// Para el nombre del archivo: las vocales con acento y la eñe, sin acento.
+function qrSinAcentos(s) {
+  // Por codigo de caracter y no con las letras escritas aqui: asi no depende
+  // de con que codificacion se lea este archivo (el arnes lo lee como ANSI).
+  var de = [225, 224, 228, 226, 233, 232, 235, 234, 237, 236, 239, 238, 243, 242, 246, 244, 250, 249, 252, 251, 241,
+            193, 192, 196, 194, 201, 200, 203, 202, 205, 204, 207, 206, 211, 210, 214, 212, 218, 217, 220, 219, 209];
+  var a = "aaaaeeeeiiiioooouuuunAAAAEEEEIIIIOOOOUUUUN", out = "", i, j, c, r;
+  s = String(s == null ? "" : s);
+  for (i = 0; i < s.length; i++) {
+    c = s.charCodeAt(i); r = s.charAt(i);
+    for (j = 0; j < de.length; j++) if (de[j] === c) { r = a.charAt(j); break; }
+    out += r;
+  }
+  return out;
+}
 function qrSinHttps(u) { return String(u || "").replace(/^https:\/\//, "").replace(/\/$/, ""); }
 function qrIcono(medio) {
   return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (QR_ICONOS.hasOwnProperty(medio) ? QR_ICONOS[medio] : QR_ICONO_OTRO) + "</svg>";
@@ -3399,13 +3416,14 @@ function qrEnSel(sel, id) { for (var i = 0; i < (sel || []).length; i++) if (sel
 function qrDefs() {
   return '<details class="card"><summary>Qué se guarda de cada lectura y cómo se cuenta</summary><div class="qr-defs">' +
     "<p><b>Lectura:</b> cada vez que un teléfono abre el código. Se guarda el código, la hora y si el teléfono es iPhone, Android u otro.</p>" +
-    "<p><b>Teléfonos distintos, contados por día:</b> el sistema reconoce a un mismo teléfono sólo durante ese día, con una huella anónima que se borra al día siguiente. Si alguien lo lee el lunes y otra vez el jueves, cuenta como dos. Por eso este número no dice cuántas personas distintas hubo en el mes.</p>" +
+    "<p><b>Teléfonos distintos, contados por día:</b> el sistema reconoce a un mismo teléfono sólo durante ese día, con una huella anónima que se borra al día siguiente. Si alguien lo lee el lunes y otra vez el jueves, cuenta como dos. Por eso este número no dice cuántas personas distintas hubo en el mes. El total de arriba suma código por código: un teléfono que lee dos códigos el mismo día cuenta en los dos.</p>" +
     "<p><b>Repetida:</b> el mismo teléfono volvió a leer ese código el mismo día.</p>" +
     "<p><b>Por día:</b> lecturas entre los días que el código estuvo colocado dentro del periodo. Es el número justo para comparar un código que lleva dos meses con uno que lleva una semana.</p>" +
-    "<p><b>No se guarda:</b> la dirección de internet del teléfono, su ubicación, ni nada que lo ligue a un cliente o a un ticket. No se instala nada en el teléfono.</p>" +
+    "<p><b>«Desde que se colocó»</b> muestra como máximo el último año.</p>" +
+    "<p><b>Lo que no guardamos:</b> en nuestra base no queda la dirección de internet del teléfono, su ubicación, ni nada que lo ligue a un cliente o a un ticket, y no se instala nada en el teléfono. Los servidores por donde pasa la lectura (la página web y la base) sí anotan esa dirección unos días en sus registros técnicos, como cualquier sitio web; ahí no se consulta ni se liga a nada.</p>" +
+    "<p><b>Topes:</b> de un mismo teléfono y de un mismo código se guarda un máximo de lecturas al día. Lo que pase de ahí llega igual a su destino, pero ya no se cuenta; si un código llega a su tope, sale un aviso en Pendientes.</p>" +
     '<p class="muted">Los números son aproximados: quien recarga la página cuenta dos veces, y los robots conocidos se descartan pero no todos.</p></div></details>';
 }
-
 // --- la lista ---------------------------------------------------------------
 function qrCabeceraHTML() {
   return '<div class="fila entre"><div><h1>Códigos QR</h1><div class="muted chico-t">Un código por cada lugar donde se coloca. Así se sabe cuál funciona.</div></div>' +
@@ -3439,7 +3457,7 @@ function qrAvisoEnlace() {
 function qrHTML(v, d) {
   var t = d.totales || {}, cs = d.codigos, ms = d.medios, i, k, cuenta, html = qrCabeceraHTML();
   if (d.enlace_listo === false) html += qrAvisoEnlace();
-  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">Todos los números de esta pantalla son ' + qrTextoRango(d) + ".</span></div>";
+  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">Las lecturas y los teléfonos son ' + qrTextoRango(d) + "; lo colocado, «sin lecturas» y la última lectura son de hoy.</span></div>";
   html += '<div class="tiles">' +
     '<div class="tile"><div class="v">' + qrNum(t.lecturas) + '</div><div class="r">lecturas entre todos los códigos</div></div>' +
     '<div class="tile"><div class="v">' + qrNum(t.primeras) + '</div><div class="r">teléfonos distintos, contados por día</div></div>' +
@@ -3481,7 +3499,7 @@ function qrFilasHTML(v, d) {
       '<div class="qr-spark-c">' + (colocado ? qrSpark(c.serie) : '<span class="muted chico-t">Aún no se coloca</span>') + "</div>" +
       '<div class="qr-dato"><b>' + (colocado ? qrNum(c.lecturas) : "–") + "</b><span>lecturas</span></div>" +
       '<div class="qr-dato"><b>' + (c.por_dia != null ? qrDec(c.por_dia) : "–") + "</b><span>por día</span></div>" +
-      '<div class="qr-dato"><b class="chica">' + (colocado ? h(qrHace(c.ultima, d.hoy)) : h(c.pruebas) + " pruebas") + "</b><span>" + (colocado ? "última lectura" : "sin colocar") + "</span></div>" +
+      '<div class="qr-dato"><b class="chica">' + (colocado ? h(qrHace(c.ultima, d.hoy)) : qrPl(c.pruebas, "prueba", "pruebas")) + "</b><span>" + (colocado ? "última lectura" : "sin colocar") + "</span></div>" +
       '<div class="qr-acc"><button type="button" class="chico" ' + act("qrAbrir", c.id) + ">Ver</button>" +
       (colocado ? '<button type="button" class="chico qr-cmp' + (enSel ? " on" : "") + '" ' + act("qrSel", c.id) + ">" + (enSel ? "✓ En comparación" : "Comparar") + "</button>" : "") + "</div></div>";
   }
@@ -3607,9 +3625,9 @@ function qrCodigoHTML(v, d) {
     (c.estado === "retirado" ? '<button type="button" class="chico" ' + act("qrReactivar", c.id) + ">Volver a colocar</button>" : "") + "</div></div>";
   html += '<div class="card"><dl class="kv qr-kv"><dt>Dirección del código</dt><dd class="mono">' + h(qrSinHttps(dir)) + "</dd><dt>Lleva a</dt><dd>" + h(c.destino_nombre) + ' <span class="muted chico-t">' + h(qrSinHttps(c.destino_url)) + "</span></dd></dl></div>";
   if (c.estado === "borrador") {
-    return html + '<div class="aviso azul">Este código está en borrador. Ya lleva a su destino, pero sus lecturas son pruebas y no cuentan. Lleva <b>' + h(c.pruebas) + " pruebas</b>. Cuando ya esté impreso y puesto en su lugar, entra a «Descargar para imprimir» y toca «Ya lo coloqué».</div>" + qrHistoriaHTML(d) + qrDefs();
+    return html + '<div class="aviso azul">Este código está en borrador. Ya lleva a su destino, pero sus lecturas son pruebas y no cuentan. Lleva <b>' + qrPl(c.pruebas, "prueba", "pruebas") + '</b>. <button type="button" class="chico" ' + act("render") + ">Actualizar</button><br>Cuando ya esté impreso y puesto en su lugar, entra a «Descargar para imprimir» y toca «Ya lo coloqué».</div>" + qrHistoriaHTML(d) + qrDefs();
   }
-  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">' + (d.todo ? "Desde el " + qrDiaTxt(d.desde) : "Del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta)) + " · colocado " + h(c.dias) + " días de ese periodo</span></div>";
+  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">' + (d.todo ? "Desde el " + qrDiaTxt(d.desde) : "Del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta)) + " · colocado " + qrPl(c.dias, "día", "días") + " de ese periodo</span></div>";
   if (c.dias_sin_lecturas != null && c.dias_sin_lecturas >= d.umbral_sin_lecturas) {
     html += '<div class="aviso">Lleva <b>' + h(c.dias_sin_lecturas) + " días sin una sola lectura</b>. Conviene revisar si sigue colocado, si se ve y si se alcanza a leer desde donde pasa la gente.</div>";
   }
@@ -3659,20 +3677,22 @@ function vQRComparar(v, pinta) {
   for (i = 0; i < ids.length; i++) uno(i);
 }
 function qrCompararHTML(v, res) {
-  var n = res.length, i, j, mejor = -1, mv = -1, tope = 1, c, html = qrVolverHTML();
+  var n = res.length, i, j, mv = -1, tope = 1, c, html = qrVolverHTML();
   for (i = 0; i < n; i++) {
     c = res[i].codigo;
-    if (num(c.dias) > 0 && c.por_dia != null && num(c.por_dia) > mv) { mv = num(c.por_dia); mejor = i; }
+    if (num(c.dias) > 0 && c.por_dia != null && num(c.por_dia) > mv) mv = num(c.por_dia);
     for (j = 0; j < (c.serie || []).length; j++) if (num(c.serie[j]) > tope) tope = num(c.serie[j]);
   }
-  // Si todos empatan en cero no hay ganador que pintar.
-  if (mv <= 0) mejor = -1;
+  // Gana el de mas lecturas por dia; si empatan, todos los empatados. Si el
+  // mejor es cero no hay ganador que pintar.
+  function esMejor(x) { return mv > 0 && num(x.dias) > 0 && x.por_dia != null && num(x.por_dia) === mv; }
   function fila(rotulo, fn, gana) {
     var s = '<div class="lbl">' + rotulo + "</div>", k;
-    for (k = 0; k < n; k++) s += '<div class="num' + (gana && k === mejor ? " gana" : "") + '">' + fn(res[k].codigo, res[k]) + "</div>";
+    for (k = 0; k < n; k++) s += '<div class="num' + (gana && esMejor(res[k].codigo) ? " gana" : "") + '">' + fn(res[k].codigo, res[k]) + "</div>";
     return s;
   }
   html += '<div class="fila entre"><h1>Comparación de ' + n + " códigos</h1>" + presetsHTML(QR_PRESETS, v, "qrPreset") + "</div>";
+  html += '<div class="muted chico-t">' + (res[0].todo ? "Cada código cuenta desde el día en que se colocó: los periodos NO son los mismos (por eso gana el de más lecturas por día, no el de más total), y cada tendencia abarca su propio periodo." : "Todos los números son " + qrTextoRango(res[0]) + ".") + "</div>";
   html += '<div class="card"><div class="tabla-wrap"><div class="qr-cmp-t" style="grid-template-columns:minmax(150px,1fr) repeat(' + n + ', minmax(170px,1fr)); min-width:' + (150 + n * 170) + 'px"><div></div>';
   for (i = 0; i < n; i++) {
     c = res[i].codigo;
@@ -3687,7 +3707,7 @@ function qrCompararHTML(v, res) {
     fila("Hora pico", function (x, d) { return '<span class="chico-t">' + h(qrCalor(d).pico) + "</span>"; }) +
     fila("Última lectura", function (x, d) { return '<span class="chico-t">' + h(qrHace(x.ultima, d.hoy)) + "</span>"; }) +
     fila("Tendencia, todos a la misma escala", function (x) { return qrSpark(x.serie, tope); });
-  html += '</div></div><p class="muted chico-t">En verde, el que más lecturas tiene por día colocado. Se compara por día y no por total, para que uno recién colocado no salga perdiendo sólo por llevar menos tiempo.</p></div>';
+  html += '</div></div><p class="muted chico-t">En verde, el que más lecturas tiene por día colocado (si empatan, los dos). Se compara por día y no por total, para que uno recién colocado no salga perdiendo sólo por llevar menos tiempo.</p></div>';
   return html;
 }
 
@@ -3712,7 +3732,9 @@ function qrModal(c) {
     '<div class="campo"><label for="qr-durl">Dirección completa</label><input type="text" id="qr-durl" maxlength="500" placeholder="https://…" value="' + h(esOtro && c ? c.destino_url : "") + '" autocomplete="off"></div></div>' +
     (c ? "" : '<div class="aviso azul chico-t">Un código por cada lugar. Si el mismo anuncio va en dos espectaculares, son dos códigos: con uno solo no se sabría cuál de los dos funciona. Nace en borrador, para probarlo antes de imprimir.</div>') +
     '<div id="acc-prev"></div><div class="pie"><button type="button" ' + act("cerrar") + '>Cancelar</button><button type="button" id="acc-ok" class="primario" ' + act("qrGuardar", c ? c.id : null) + ">" + (c ? "Guardar" : "Crear en borrador") + "</button></div></div>";
-  ACC = { qr: c ? c.id : 0, medio: c ? c.medio : "" };
+  // `destinos` es la lista tal como se pinto en ESTE modal: el menu guarda la
+  // posicion, y la posicion solo vale contra la lista que se vio.
+  ACC = { qr: c ? c.id : 0, medio: c ? c.medio : "", destinos: ds.slice(0) };
   abrir(html);
 }
 function qrMedioSel(m) {
@@ -3728,18 +3750,31 @@ function qrGuardar(id) {
   var nombre = recortar($("#qr-nombre") ? $("#qr-nombre").value : ""), lugar = recortar($("#qr-lugar") ? $("#qr-lugar").value : "");
   var sel = $("#qr-destino") ? $("#qr-destino").value : "otro", dn, du, dd;
   if (sel === "otro") { dn = recortar($("#qr-dnombre") ? $("#qr-dnombre").value : ""); du = recortar($("#qr-durl") ? $("#qr-durl").value : ""); }
-  else { dd = QR_META.destinos[+sel]; dn = dd ? dd.nombre : ""; du = dd ? dd.url : ""; }
+  // La lista de destinos es la que se PINTO en este modal (cfg.destinos), no la
+  // del momento de guardar: si la lista cambia con el modal abierto, la posicion
+  // elegida seguiria apuntando a otro destino (auditoria del 30/nov).
+  else { dd = (cfg.destinos || [])[+sel]; dn = dd ? dd.nombre : ""; du = dd ? dd.url : ""; }
   if (!cfg.medio) { toast("Elige en qué va impreso"); return; }
   if (!nombre) { toast("Ponle un nombre al código"); return; }
   if (!lugar) { toast("Di dónde va a estar: es lo que lo distingue"); return; }
   if (!dn) { toast("Ponle un nombre corto al destino"); return; }
   if (!/^https:\/\/[^\s\/]+\.\S+$/.test(du)) { toast("El destino tiene que ser una dirección completa que empiece con https://"); return; }
+  // Solo los caracteres de una direccion web. Un guion largo, un emoji o un
+  // espacio invisible (se cuelan al copiar de un mensaje) tumbaban la
+  // redireccion del codigo ya impreso. La base lo rechaza igual (251).
+  if (!/^[\x21-\x7E]+$/.test(du)) { toast("El destino trae un carácter que no es de una dirección web (un acento, un guion largo, un emoji o un espacio invisible). Abre la página en el navegador y copia la dirección de la barra"); return; }
+  if (du.toLowerCase().replace("://www.", "://").indexOf(String(QR_META.base).toLowerCase()) === 0) { toast("Ese destino es la dirección corta de un código: el código se mandaría a sí mismo"); return; }
   var ok = $("#acc-ok"); if (ok) ok.disabled = true;
   accion("/qr-guardar", { id: id, nombre: nombre, medio: cfg.medio, lugar: lugar, destino_nombre: dn, destino_url: du }).then(function (r) {
     var mismo = ACC === cfg, p;
     if (!r.ok) { if (!mismo) return; p = $("#acc-prev"); if (p) p.innerHTML = pintarPrevia(r); if (ok) ok.disabled = false; return; }
-    toast(r.resumen || "Guardado"); if (mismo) cerrar();
+    toast(r.resumen || "Guardado");
     QR_CACHE = null;
+    // Solo cierra y navega quien sigue en ESE modal: una respuesta que llega
+    // tarde avisa, y repinta si se sigue en la pestaña, pero no saca a nadie
+    // de donde este (auditoria del 30/nov).
+    if (!mismo) { if (VISTA && /^qr/.test(String(VISTA.n))) render(); return; }
+    cerrar();
     if (!id && r.id) ir({ n: "qrcodigo", id: r.id, preset: "30" }); else render();
   }, function (e) { if ((e && e.message === "codigo") || ACC !== cfg) return; var p = $("#acc-prev"); if (p) p.innerHTML = errorHTML(e); if (ok) ok.disabled = false; });
 }
@@ -3753,7 +3788,7 @@ function qrImprimir(id) {
     (QR_META.enlace_listo === false ? qrAvisoEnlace() : "") +
     '<div class="qr-lado"><div class="qr-pieza">' + qrImg(dir, "qr-200", "Código " + c.clave) + '<span class="etq">RUSH · ' + h(c.clave) + '</span><div class="qr-nombre">' + h(c.nombre) + '</div><div class="muted chico-t">La clave va impresa debajo del código. Así, parado frente al anuncio, sabes cuál renglón del panel es.</div></div>' +
     '<div class="form"><div class="muted chico-t"><b>Para que se alcance a leer</b></div><ul class="qr-guia">' +
-    (m ? "<li>Se lee " + h(m.se_lee) + ". Tamaño mínimo impreso: <b>" + h(m.tamano_minimo) + "</b> (la décima parte de la distancia).</li>" : "") +
+    (m ? "<li>Se lee " + h(m.se_lee) + ". Tamaño mínimo impreso: <b>" + h(m.tamano_minimo) + "</b> (la décima parte de la distancia). Esa medida es la del cuadro negro del código, sin contar el margen blanco ni la clave de abajo.</li>" : "") +
     "<li>Negro sobre blanco y con su margen blanco completo. El archivo ya lo trae: no lo recortes ni lo encimes en una foto.</li>" +
     "<li>Ponle al lado una frase que diga qué gana quien lo lee" + (m ? ", por ejemplo «" + h(m.frase) + "»" : "") + ".</li>" +
     "<li>Antes de mandar a imprimir todo, imprime uno y léelo desde donde va a estar la gente.</li></ul>" +
@@ -3766,7 +3801,7 @@ function qrImprimir(id) {
 function qrDescargar(id, tipo) {
   var c = qrBusca(id);
   if (!c || !QR_META) { toast("Ese código ya no está en la lista: vuelve a cargar"); return; }
-  var texto = QR_META.base + c.clave, etiqueta = "RUSH · " + c.clave, nombre = "QR " + c.clave + " " + String(c.nombre).replace(/[^A-Za-z0-9 _-]+/g, "").slice(0, 40);
+  var texto = QR_META.base + c.clave, etiqueta = "RUSH · " + c.clave, nombre = "QR " + c.clave + " " + qrSinAcentos(c.nombre).replace(/[^A-Za-z0-9 _-]+/g, "").slice(0, 40);
   try {
     if (tipo === "svg") {
       facGuardarArchivo(nombre + ".svg", "image/svg+xml", btoa(unescape(encodeURIComponent(qrArchivoSVG(texto, etiqueta)))));
@@ -3785,14 +3820,11 @@ function qrDescargar(id, tipo) {
     toast("Descargado: " + nombre + "." + tipo);
   } catch (err) { toast("No se pudo generar el archivo: " + (err && err.message ? err.message : err)); }
 }
+// "Ya lo coloque" no tiene vuelta (un codigo colocado no regresa a borrador):
+// se confirma antes, como retirar y volver a colocar (auditoria del 30/nov).
 function qrColocar(id) {
-  var cfg = ACC, ok = $("#acc-ok");
-  if (ok) ok.disabled = true;
-  accion("/qr-estado", { id: id, estado: "activo" }).then(function (r) {
-    if (!r.ok) { toast(r.error || "No se pudo colocar"); if (ok) ok.disabled = false; return; }
-    toast(r.resumen || "Colocado"); if (ACC === cfg) cerrar();
-    QR_CACHE = null; render();
-  }, function (e) { if (e && e.message === "codigo") return; toast("No se pudo colocar: " + (e && e.message ? e.message : e)); if (ok) ok.disabled = false; });
+  var c = qrBusca(id);
+  abrirSimple("¿Ya está colocado?", (c ? "<b>" + h(c.nombre) + "</b>. " : "") + "Empieza a contar desde hoy y <b>no se puede regresar a borrador</b>: lo que se lea de aquí en adelante ya son lecturas reales. Confírmalo cuando el código ya esté impreso y puesto en su lugar.", "/qr-estado", { id: id, estado: "activo" }, "Sí, ya está colocado");
 }
 function qrRetirar(id) {
   var c = qrBusca(id);
