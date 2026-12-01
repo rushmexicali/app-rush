@@ -197,6 +197,99 @@
   .galeria img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; border:1px solid var(--borde); display:block; }
   .galeria figcaption { font-size:12px; color:var(--muted); margin-top:4px; }
   .galeria .foto-sinurl { aspect-ratio:4/3; display:grid; place-items:center; background:var(--card2); border-radius:8px; color:var(--muted2); font-size:12px; }
+  /* Pestaña QR (250). Todo con prefijo qr-: .comp, .lado, .leyenda y .spark ya
+     son de otras pestañas. El color del MEDIO (morado, cian, azul, rosa,
+     naranja) dice en qué va impreso; verde, ámbar y rojo quedan para el estado. */
+  .aviso.azul { border-left-color:var(--accent); }
+  .qr-m-morado { --m:var(--morado); } .qr-m-cian { --m:var(--cian); } .qr-m-azul { --m:var(--accent); }
+  .qr-m-rosa { --m:#f778ba; } .qr-m-naranja { --m:#f0883e; } .qr-m-gris { --m:var(--muted); }
+  .qr-medio { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid var(--m); color:var(--m); white-space:nowrap; }
+  .qr-medio svg, .qr-filtros svg, .qr-radios svg { width:14px; height:14px; flex:none; }
+  .qr-img { display:block; border-radius:6px; flex:none; background:#fff; }
+  .qr-56 { width:56px; height:56px; } .qr-84 { width:84px; height:84px; } .qr-200 { width:200px; height:200px; max-width:100%; }
+  .qr-ident { min-width:0; display:grid; gap:3px; }
+  .qr-linea { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .qr-clave { font-family:Consolas,Menlo,monospace; font-size:12px; color:var(--muted); border:1px solid var(--borde); border-radius:6px; padding:1px 6px; white-space:nowrap; }
+  .qr-clave b { color:var(--fg); }
+  .qr-nombre { font-weight:800; font-size:16px; overflow-wrap:anywhere; }
+  .qr-lugar { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+  .qr-defs { display:grid; gap:8px; font-size:14px; margin-top:10px; } .qr-defs p { margin:0; }
+  .qr-card { display:grid; gap:12px; }
+  .qr-card select { width:auto; }
+  .qr-filtros { display:flex; gap:6px; flex-wrap:wrap; }
+  .qr-filtros button { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; font-size:13px; color:var(--m, var(--fg)); }
+  .qr-filtros button.on { border-color:var(--m, var(--accent)); box-shadow:inset 0 0 0 1px var(--m, var(--accent)); }
+  .qr-filtros .n { color:var(--muted); font-weight:600; }
+  .qr-buscar { flex:1; min-width:200px; }
+  .qr-fila { display:grid; grid-template-columns:56px minmax(0,1fr) 150px 76px 76px 110px 132px; gap:14px; align-items:center; padding:12px 6px; border-top:1px solid var(--borde); cursor:pointer; }
+  .qr-fila:hover { background:var(--card2); }
+  .qr-fila.apagada .qr-img { opacity:.55; }
+  .qr-spark-c { min-width:0; }
+  .qr-spark { display:block; width:100%; height:40px; }
+  .qr-dato { text-align:right; min-width:0; }
+  .qr-dato b { display:block; font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15; }
+  .qr-dato b.chica { font-size:13px; font-weight:700; line-height:1.5; }
+  .qr-dato span { font-size:11px; color:var(--muted); }
+  .qr-acc { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .qr-fila .qr-acc { flex-direction:column; align-items:stretch; flex-wrap:nowrap; }
+  .qr-cmp.on { border-color:var(--verde); color:var(--verde); }
+  @media (max-width:900px) {
+    .qr-fila { grid-template-columns:56px repeat(3, minmax(0,1fr)); gap:8px 12px; }
+    .qr-fila .qr-ident { grid-column:2 / -1; }
+    .qr-fila .qr-spark-c { display:none; }
+    .qr-fila .qr-spark-c + .qr-dato { grid-column:2; }
+    .qr-fila .qr-dato { text-align:left; }
+    .qr-fila .qr-acc { grid-column:2 / -1; flex-direction:row; justify-content:flex-start; }
+  }
+  .qr-barra-cmp { position:sticky; bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--card2); border:1px solid var(--accent); border-radius:10px; padding:10px 12px; margin-top:12px; box-shadow:var(--sombra); }
+  /* La identidad del código se queda fija al bajar por su detalle. */
+  .qr-cabeza { position:sticky; top:var(--qr-top, 0px); z-index:4; display:flex; gap:14px; align-items:center; flex-wrap:wrap; background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:12px 16px; box-shadow:0 6px 18px rgba(0,0,0,.35); }
+  .qr-cabeza .qr-ident { flex:1; min-width:220px; }
+  .qr-cabeza .qr-nombre { font-size:20px; }
+  @media (max-width:720px) { .qr-cabeza { position:static; } .qr-cabeza .qr-img { width:64px; height:64px; } }
+  .qr-kv { grid-template-columns:170px minmax(0,1fr); } .qr-kv dd { overflow-wrap:anywhere; }
+  @media (max-width:520px) { .qr-kv { grid-template-columns:1fr; } }
+  .qr-sube { color:var(--verde); font-weight:700; } .qr-baja { color:var(--rojo); font-weight:700; }
+  .tile .v.qr-v-chica { font-size:17px; line-height:1.7; }
+  .qr-hist { display:grid; gap:8px; font-size:14px; }
+  .qr-hist > div { display:grid; grid-template-columns:100px minmax(0,1fr); gap:10px; }
+  .qr-hist time { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .qr-graf { display:block; width:100%; height:auto; }
+  .qr-graf text { fill:var(--muted); font-size:11px; }
+  .qr-graf .eje { stroke:var(--borde); stroke-width:1; }
+  .qr-graf .b1 { fill:var(--accent); } .qr-graf .b2 { fill:var(--accent); opacity:.4; }
+  .qr-graf .marca-l { stroke:var(--fg); stroke-width:1; stroke-dasharray:3 3; opacity:.6; }
+  .qr-graf .marca-t { fill:var(--fg); }
+  .qr-leyenda { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .qr-leyenda i { display:inline-block; width:10px; height:10px; border-radius:2px; background:var(--accent); margin-right:5px; vertical-align:middle; }
+  .qr-leyenda i.c2 { opacity:.4; }
+  .qr-leyenda i.c3 { width:0; height:12px; border-left:2px dashed var(--fg); background:none; border-radius:0; opacity:.6; }
+  .qr-dos { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(320px,100%),1fr)); gap:14px; align-items:start; }
+  .qr-calor { display:grid; grid-template-columns:34px repeat(15, minmax(0,1fr)); gap:3px; font-size:11px; color:var(--muted); align-items:center; }
+  .qr-calor .hh { text-align:center; }
+  .qr-calor .c { aspect-ratio:1; min-height:10px; border-radius:3px; background:var(--card2); background:color-mix(in srgb, var(--accent) calc(var(--p) * 1%), var(--card2)); }
+  .qr-disp { display:flex; height:14px; border-radius:999px; overflow:hidden; background:var(--card2); }
+  .qr-disp i { display:block; height:100%; }
+  .qr-disp .d1, .qr-disp-l .d1 { background:var(--fg); } .qr-disp .d2, .qr-disp-l .d2 { background:var(--muted); } .qr-disp .d3, .qr-disp-l .d3 { background:var(--muted2); opacity:.6; }
+  .qr-disp-l { display:grid; gap:6px; margin-top:10px; font-size:14px; }
+  .qr-disp-l > div { display:flex; justify-content:space-between; gap:10px; }
+  .qr-disp-l i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+  .qr-cmp-t { display:grid; }
+  .qr-cmp-t > div { padding:9px 10px; border-bottom:1px solid var(--borde); min-width:0; }
+  .qr-cmp-t .col-h { display:grid; gap:5px; justify-items:start; align-content:start; }
+  .qr-cmp-t .lbl { font-size:13px; color:var(--muted); }
+  .qr-cmp-t .num { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .qr-cmp-t .num .chico-t { font-weight:400; }
+  .qr-cmp-t .gana { color:var(--verde); }
+  .qr-cmp-t .qr-spark { height:44px; }
+  .qr-radios { display:flex; gap:8px; flex-wrap:wrap; }
+  .qr-radios button { display:inline-flex; align-items:center; gap:6px; color:var(--m); }
+  .qr-radios button[aria-pressed=true] { border-color:var(--m); box-shadow:inset 0 0 0 1px var(--m); background:var(--card); }
+  .qr-lado { display:grid; grid-template-columns:240px minmax(0,1fr); gap:18px; align-items:start; }
+  @media (max-width:720px) { .qr-lado { grid-template-columns:1fr; } }
+  .qr-pieza { display:grid; gap:6px; justify-items:center; text-align:center; background:var(--card2); border-radius:12px; padding:14px; }
+  .qr-pieza .etq { font-family:Consolas,Menlo,monospace; font-size:13px; background:#fff; color:#000; padding:1px 8px; border-radius:4px; }
+  .qr-guia { margin:0; padding-left:18px; display:grid; gap:6px; font-size:14px; }
 </style>
 
 <div id="acceso">
@@ -372,13 +465,14 @@ function cargarCredenciales() {
 }
 // Que pestañas tiene este usuario, y cual es la primera (donde abre). El
 // orden es el de la barra; abre en Pendientes si la tiene.
-var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"]];
+var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"], ["qr", "QR"]];
 function tiene(p) { for (var i = 0; i < PESTANAS.length; i++) if (PESTANAS[i] === p) return true; return false; }
 function primeraPestana() { for (var i = 0; i < TABS_TODAS.length; i++) if (tiene(TABS_TODAS[i][0])) return TABS_TODAS[i][0]; return "bandeja"; }
 // La pestaña a la que pertenece una vista (las vistas interiores cuelgan de su pestaña).
 function pestanaDeVista(n) {
   if (n === "ficha" || n === "fusionar" || n === "agregar" || n === "placa" || n === "placas") return "clientes";
   if (n === "trabajador") return "trabajadores";
+  if (n === "qrcodigo" || n === "qrcomparar") return "qr";
   return n;
 }
 // La entrada (244): la clave va en x-codigo y /motivos contesta quien eres,
@@ -452,7 +546,7 @@ function render() {
   TOKEN++;
   var t = TOKEN, v = VISTA;
   var V = { bandeja: vBandeja, clientes: vClientes, ficha: vFicha, fusionar: vFundir, agregar: vAgregar, caja: vCaja, supervisores: vSupervisores, comisiones: vComisiones, bitacora: vBitacora, facturacion: vFacturacion,
-            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios };
+            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios, qr: vQR, qrcodigo: vQRCodigo, qrcomparar: vQRComparar };
   V[v.n](v, function (html2) {
     if (t !== TOKEN) return;   // llego tarde: ya se pinto otra vista
     $("#vista").innerHTML = html2;
@@ -3028,6 +3122,689 @@ function usrBorrar(clave, nombre) {
 // FIN USUARIOS (el arnes pruebas/panel-usuarios.sh corta aqui)
 
 // ---------------------------------------------------------------------
+// QR: los codigos que se miden (migracion 250, 30/nov/2026). Un codigo por
+// cada lugar donde se coloca (un espectacular, unas tarjetas, un letrero);
+// la pestaña dice cuantas veces se leyo cada uno, cuando y con que telefono.
+// Solo la tiene quien el dueño diga (hoy, el). Las lecturas las cuenta la
+// funcion publica `qr`; aqui solo se crean codigos y se leen sus numeros.
+//
+// La IDENTIDAD de un codigo son cinco cosas que van siempre juntas: medio
+// (color y pictograma), nombre, lugar, clave corta (va impresa debajo del
+// codigo) y la miniatura del propio codigo. Se ven en la fila de la lista,
+// en la cabeza fija del detalle y en cada columna de la comparacion.
+//
+// La imagen del codigo se genera AQUI, sin librerias ni servicios de fuera
+// (qrMatriz: modo byte, correccion M, versiones 1 a 6). Se comprobo modulo
+// por modulo contra la libreria qrcode-generator al construirla.
+// Sin metodos de arreglo, trim ni JSON: el arnes JScript lo ejecuta.
+// ---------------------------------------------------------------------
+var QR_CACHE = null, QR_USA_CACHE = false, QR_META = null, QR_DET = null, QR_MATRICES = {};
+var QR_PRESETS = [["7", "Últimos 7 días"], ["30", "Últimos 30 días"], ["mes", "Este mes"], ["todo", "Desde que se colocó"]];
+var QR_ICONOS = {
+  espectacular: '<rect x="1.5" y="2" width="13" height="7" rx="1"/><path d="M8 9v5M5 14h6"/>',
+  tarjeta: '<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 7h5M4 9.5h3"/>',
+  letrero: '<rect x="3" y="2" width="10" height="8" rx="1"/><path d="M5.5 10l-1 4M10.5 10l1 4"/>',
+  volante: '<path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/>',
+  lona: '<rect x="1.5" y="5" width="13" height="6"/><path d="M1.5 5L.5 3.5M14.5 5l1-1.5M1.5 11l-1 1.5M14.5 11l1 1.5"/>'
+};
+var QR_ICONO_OTRO = '<circle cx="8" cy="8" r="5.5"/>';
+var QR_FAMILIA = { iphone: "iPhone", android: "Android", otro: "Otro" };
+var QR_HISTORIA = { creado: "Se creó el código, en borrador", colocado: "Se colocó y empezó a contar", destino: "Cambió el destino", editado: "Se editó", retirado: "Se retiró. El código impreso sigue llevando a su destino", reactivado: "Se volvió a colocar" };
+var QR_MARCA = { colocado: "Colocado", destino: "Cambió el destino", retirado: "Retirado", reactivado: "Colocado otra vez" };
+
+// --- el generador de la imagen ------------------------------------------
+// Datos por version con correccion M: codewords de datos, de correccion por
+// bloque y numero de bloques (en estas versiones todos los bloques son iguales).
+var QR_VER = [null, { dat: 16, ec: 10, bl: 1 }, { dat: 28, ec: 16, bl: 1 }, { dat: 44, ec: 26, bl: 1 }, { dat: 64, ec: 18, bl: 2 }, { dat: 86, ec: 24, bl: 2 }, { dat: 108, ec: 16, bl: 4 }];
+var QR_EXP = [], QR_LOG = [];
+function qrTablas() {
+  if (QR_EXP.length) return;
+  var x = 1, i;
+  for (i = 0; i < 255; i++) { QR_EXP[i] = x; QR_LOG[x] = i; x <<= 1; if (x & 256) x ^= 285; }
+  for (i = 255; i < 512; i++) QR_EXP[i] = QR_EXP[i - 255];
+}
+function qrMul(a, b) { return a && b ? QR_EXP[QR_LOG[a] + QR_LOG[b]] : 0; }
+function qrResto(datos, n) {
+  qrTablas();
+  var g = [1], r = [], i, j, ng, f;
+  for (i = 0; i < n; i++) {
+    ng = []; for (j = 0; j <= g.length; j++) ng[j] = 0;
+    for (j = 0; j < g.length; j++) { ng[j] ^= g[j]; ng[j + 1] ^= qrMul(g[j], QR_EXP[i]); }
+    g = ng;
+  }
+  for (i = 0; i < n; i++) r[i] = 0;
+  for (i = 0; i < datos.length; i++) {
+    f = datos[i] ^ r[0]; r.shift(); r.push(0);
+    if (f) for (j = 0; j < n; j++) r[j] ^= qrMul(g[j + 1], f);
+  }
+  return r;
+}
+function qrBytes(texto) {
+  var out = [], i, c;
+  for (i = 0; i < texto.length; i++) {
+    c = texto.charCodeAt(i);
+    if (c < 128) out.push(c);
+    else if (c < 2048) { out.push(192 | (c >> 6)); out.push(128 | (c & 63)); }
+    else { out.push(224 | (c >> 12)); out.push(128 | ((c >> 6) & 63)); out.push(128 | (c & 63)); }
+  }
+  return out;
+}
+function qrPalabras(texto) {
+  var b = qrBytes(texto), v, i, k, n, bits = [];
+  for (v = 1; v <= 6; v++) if (b.length <= QR_VER[v].dat - 2) break;
+  if (v > 6) return null;
+  var info = QR_VER[v];
+  function pon(val, largo) { for (var q = largo - 1; q >= 0; q--) bits.push((val >> q) & 1); }
+  pon(4, 4); pon(b.length, 8);
+  for (i = 0; i < b.length; i++) pon(b[i], 8);
+  for (i = 0; i < 4 && bits.length < info.dat * 8; i++) bits.push(0);
+  while (bits.length % 8) bits.push(0);
+  var cw = [];
+  for (i = 0; i < bits.length; i += 8) { n = 0; for (k = 0; k < 8; k++) n = (n << 1) | bits[i + k]; cw.push(n); }
+  var relleno = [236, 17], ri = 0;
+  while (cw.length < info.dat) { cw.push(relleno[ri]); ri ^= 1; }
+  var tam = info.dat / info.bl, bloques = [], ecs = [], out = [], j, d;
+  for (i = 0; i < info.bl; i++) { d = cw.slice(i * tam, (i + 1) * tam); bloques.push(d); ecs.push(qrResto(d, info.ec)); }
+  for (j = 0; j < tam; j++) for (i = 0; i < info.bl; i++) out.push(bloques[i][j]);
+  for (j = 0; j < info.ec; j++) for (i = 0; i < info.bl; i++) out.push(ecs[i][j]);
+  return { v: v, cw: out };
+}
+function qrMascara(k, i, j) {
+  switch (k) {
+    case 0: return (i + j) % 2 === 0;
+    case 1: return i % 2 === 0;
+    case 2: return j % 3 === 0;
+    case 3: return (i + j) % 3 === 0;
+    case 4: return (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0;
+    case 5: return (i * j) % 2 + (i * j) % 3 === 0;
+    case 6: return ((i * j) % 2 + (i * j) % 3) % 2 === 0;
+    default: return ((i * j) % 3 + (i + j) % 2) % 2 === 0;
+  }
+}
+function qrLargo(x) { var n = 0; while (x) { n++; x >>>= 1; } return n; }
+function qrPenal(m) {
+  var n = m.length, p = 0, f, c, df, dc, igual, cuenta, oscuros = 0, d;
+  for (f = 0; f < n; f++) for (c = 0; c < n; c++) {
+    igual = 0; d = m[f][c];
+    for (df = -1; df <= 1; df++) {
+      if (f + df < 0 || n <= f + df) continue;
+      for (dc = -1; dc <= 1; dc++) {
+        if (c + dc < 0 || n <= c + dc) continue;
+        if (df === 0 && dc === 0) continue;
+        if (d === m[f + df][c + dc]) igual++;
+      }
+    }
+    if (igual > 5) p += 3 + igual - 5;
+  }
+  for (f = 0; f < n - 1; f++) for (c = 0; c < n - 1; c++) {
+    cuenta = 0;
+    if (m[f][c]) cuenta++; if (m[f + 1][c]) cuenta++; if (m[f][c + 1]) cuenta++; if (m[f + 1][c + 1]) cuenta++;
+    if (cuenta === 0 || cuenta === 4) p += 3;
+  }
+  for (f = 0; f < n; f++) for (c = 0; c < n - 6; c++)
+    if (m[f][c] && !m[f][c + 1] && m[f][c + 2] && m[f][c + 3] && m[f][c + 4] && !m[f][c + 5] && m[f][c + 6]) p += 40;
+  for (c = 0; c < n; c++) for (f = 0; f < n - 6; f++)
+    if (m[f][c] && !m[f + 1][c] && m[f + 2][c] && m[f + 3][c] && m[f + 4][c] && !m[f + 5][c] && m[f + 6][c]) p += 40;
+  for (c = 0; c < n; c++) for (f = 0; f < n; f++) if (m[f][c]) oscuros++;
+  return p + Math.abs(100 * oscuros / n / n - 50) / 5 * 10;
+}
+// La matriz del codigo: m[fila][columna] === true es un modulo negro.
+// `mascaraFija` es solo para comprobarlo contra otra libreria.
+function qrMatriz(texto, mascaraFija) {
+  var pal = qrPalabras(texto);
+  if (!pal) return null;
+  var n = pal.v * 4 + 17, i, j, fun = [], base = [];
+  for (i = 0; i < n; i++) { fun[i] = []; base[i] = []; for (j = 0; j < n; j++) { fun[i][j] = false; base[i][j] = false; } }
+  function ojo(f0, c0) {
+    for (var a = -1; a <= 7; a++) for (var b = -1; b <= 7; b++) {
+      var f = f0 + a, c = c0 + b;
+      if (f < 0 || c < 0 || f >= n || c >= n) continue;
+      fun[f][c] = true;
+      base[f][c] = (a >= 0 && a <= 6 && (b === 0 || b === 6)) || (b >= 0 && b <= 6 && (a === 0 || a === 6)) || (a >= 2 && a <= 4 && b >= 2 && b <= 4);
+    }
+  }
+  ojo(0, 0); ojo(n - 7, 0); ojo(0, n - 7);
+  for (i = 8; i < n - 8; i++) { fun[6][i] = true; fun[i][6] = true; base[6][i] = (i % 2 === 0); base[i][6] = (i % 2 === 0); }
+  if (pal.v >= 2) {
+    var p = n - 7;
+    for (i = -2; i <= 2; i++) for (j = -2; j <= 2; j++) { fun[p + i][p + j] = true; base[p + i][p + j] = (Math.max(Math.abs(i), Math.abs(j)) !== 1); }
+  }
+  for (i = 0; i < 9; i++) { fun[8][i] = true; fun[i][8] = true; }
+  for (i = 0; i < 8; i++) { fun[8][n - 1 - i] = true; fun[n - 1 - i][8] = true; }
+  var bit = 0, total = pal.cw.length * 8, col = n - 1, arriba = true, paso, fila, k, cc, v;
+  while (col > 0) {
+    if (col === 6) col--;
+    for (paso = 0; paso < n; paso++) {
+      fila = arriba ? n - 1 - paso : paso;
+      for (k = 0; k < 2; k++) {
+        cc = col - k;
+        if (fun[fila][cc]) continue;
+        v = false;
+        if (bit < total) v = ((pal.cw[bit >> 3] >> (7 - (bit & 7))) & 1) === 1;
+        bit++;
+        base[fila][cc] = v;
+      }
+    }
+    arriba = !arriba; col -= 2;
+  }
+  function construir(mask, prueba) {
+    var m = [], f, c, t, mod, d = mask << 10;
+    for (f = 0; f < n; f++) { m[f] = []; for (c = 0; c < n; c++) m[f][c] = fun[f][c] ? base[f][c] : (base[f][c] !== qrMascara(mask, f, c)); }
+    while (qrLargo(d) - 11 >= 0) d ^= 1335 << (qrLargo(d) - 11);
+    var formato = ((mask << 10) | d) ^ 21522;
+    for (t = 0; t < 15; t++) {
+      mod = !prueba && ((formato >> t) & 1) === 1;
+      if (t < 6) m[t][8] = mod; else if (t < 8) m[t + 1][8] = mod; else m[n - 15 + t][8] = mod;
+      if (t < 8) m[8][n - t - 1] = mod; else if (t < 9) m[8][15 - t] = mod; else m[8][14 - t] = mod;
+    }
+    m[n - 8][8] = !prueba;
+    return m;
+  }
+  var mejor = 0, minimo = 0, pen;
+  if (mascaraFija != null) mejor = mascaraFija;
+  else for (k = 0; k < 8; k++) { pen = qrPenal(construir(k, true)); if (k === 0 || pen < minimo) { minimo = pen; mejor = k; } }
+  return construir(mejor, false);
+}
+function qrCamino(m, margen) {
+  var d = [], f, c, n = m.length;
+  for (f = 0; f < n; f++) for (c = 0; c < n; c++) if (m[f][c]) d.push("M" + (c + margen) + " " + (f + margen) + "h1v1h-1z");
+  return d.join("");
+}
+function qrImg(texto, clase, rotulo) {
+  var q = QR_MATRICES[texto], m;
+  if (!q) { m = qrMatriz(texto); if (!m) return ""; q = QR_MATRICES[texto] = { n: m.length, d: qrCamino(m, 4) }; }
+  var t = q.n + 8;
+  return '<svg class="qr-img ' + clase + '" viewBox="0 0 ' + t + " " + t + '" shape-rendering="crispEdges" role="img" aria-label="' + h(rotulo || "Código QR") + '"><rect width="' + t + '" height="' + t + '" fill="#fff"/><path d="' + q.d + '" fill="#000"/></svg>';
+}
+// El archivo para la imprenta: el codigo con su margen blanco y la clave debajo.
+function qrArchivoSVG(texto, etiqueta) {
+  var m = qrMatriz(texto);
+  if (!m) return null;
+  var t = m.length + 8, alto = t + 4.5;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + t + " " + alto + '" width="' + (t * 24) + '" height="' + (alto * 24) + '" shape-rendering="crispEdges"><rect width="' + t + '" height="' + alto + '" fill="#fff"/><path d="' + qrCamino(m, 4) + '" fill="#000"/>' +
+    '<text x="' + (t / 2) + '" y="' + (t + 2.6) + '" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="2.6" fill="#000">' + h(etiqueta) + "</text></svg>";
+}
+
+// --- piezas chicas --------------------------------------------------------
+function qrRango(preset) {
+  var hoy = hoyLocal();
+  if (preset === "7") return { desde: sumarDias(hoy, -6), hasta: hoy };
+  if (preset === "mes") return { desde: hoy.slice(0, 8) + "01", hasta: hoy };
+  if (preset === "todo") return { desde: null, hasta: null };
+  return { desde: sumarDias(hoy, -29), hasta: hoy };
+}
+function qrConsulta(preset) { var r = qrRango(preset); return r.desde ? "desde=" + r.desde + "&hasta=" + r.hasta : ""; }
+function qrDiaTxt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? (+m[3]) + " " + MESES[+m[2] - 1] : "—"; }
+// El dia de Mexicali de un instante, como AAAA-MM-DD.
+function qrDiaLocal(isoTs) {
+  var d = new Date(isoTs);
+  if (isNaN(d.getTime())) return String(isoTs).slice(0, 10);
+  try {
+    var p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Tijuana", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(p)) return p;
+  } catch (e) { /* sin Intl: la fecha del aparato */ }
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+function qrHace(isoTs, hoy) {
+  if (!isoTs) return "Nunca";
+  var n = diasEntre(qrDiaLocal(isoTs), hoy);
+  if (n <= 0) return "Hoy, " + horaTxt(isoTs);
+  if (n === 1) return "Ayer, " + horaTxt(isoTs);
+  return "Hace " + n + " días";
+}
+function qrNum(n) { return String(Math.round(num(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+function qrDec(x) { return (Math.round(num(x) * 10) / 10).toFixed(1); }
+function qrSinHttps(u) { return String(u || "").replace(/^https:\/\//, "").replace(/\/$/, ""); }
+function qrIcono(medio) {
+  return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (QR_ICONOS.hasOwnProperty(medio) ? QR_ICONOS[medio] : QR_ICONO_OTRO) + "</svg>";
+}
+function qrChipMedio(medio, nombre, color) { return '<span class="qr-medio qr-m-' + h(color || "gris") + '">' + qrIcono(medio) + h(nombre || medio) + "</span>"; }
+function qrChipEstado(c, umbral) {
+  if (c.estado === "borrador") return '<span class="chip">Borrador · las pruebas no cuentan</span>';
+  if (c.estado === "retirado") return '<span class="chip">Retirado el ' + qrDiaTxt(c.retirado) + "</span>";
+  if (c.dias_sin_lecturas != null && c.dias_sin_lecturas >= umbral) return '<span class="chip ambar">Sin lecturas hace ' + h(c.dias_sin_lecturas) + " días</span>";
+  return '<span class="chip verde">Colocado desde el ' + qrDiaTxt(c.colocado) + "</span>";
+}
+function qrIdentidad(c, umbral, conDestino) {
+  return '<div class="qr-ident"><div class="qr-linea">' + qrChipMedio(c.medio, c.medio_nombre, c.medio_color) + '<span class="qr-clave">/q/<b>' + h(c.clave) + "</b></span>" + qrChipEstado(c, umbral) + "</div>" +
+    '<div class="qr-nombre">' + h(c.nombre) + '</div><div class="qr-lugar">' + h(c.lugar) + (conDestino ? " · lleva a " + h(c.destino_nombre) : "") + "</div></div>";
+}
+// La tendencia de un codigo. Desde cero y, si se pide, con un tope comun
+// (la comparacion pone a todos en la misma escala). Por semana cuando son
+// muchos dias, para que la linea no sea ruido.
+function qrSpark(serie, tope) {
+  var vals = [], i, j, s, n = serie ? serie.length : 0, w = 150, hh = 40, mx = tope || 1, pts = [], x, y;
+  if (!n) return "";
+  if (n > 45) { for (i = 0; i < n; i += 7) { s = 0; for (j = i; j < i + 7 && j < n; j++) s += num(serie[j]); vals.push(s / (j - i)); } }
+  else for (i = 0; i < n; i++) vals.push(num(serie[i]));
+  if (!tope) for (i = 0; i < vals.length; i++) if (vals[i] > mx) mx = vals[i];
+  for (i = 0; i < vals.length; i++) {
+    x = vals.length > 1 ? 2 + i * (w - 6) / (vals.length - 1) : w / 2;
+    y = hh - 4 - (Math.min(vals[i], mx) / mx) * (hh - 10);
+    pts.push(x.toFixed(1) + "," + y.toFixed(1));
+  }
+  var ult = pts[pts.length - 1].split(","), pri = pts[0].split(",");
+  return '<svg class="qr-spark" viewBox="0 0 ' + w + " " + hh + '" preserveAspectRatio="none" aria-hidden="true"><polygon points="' + pri[0] + "," + (hh - 4) + " " + pts.join(" ") + " " + ult[0] + "," + (hh - 4) + '" fill="var(--accent)" opacity=".15"/>' +
+    '<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/><circle cx="' + ult[0] + '" cy="' + ult[1] + '" r="2.5" fill="var(--accent)"/></svg>';
+}
+function qrTextoRango(d) { return d.todo ? "desde el " + qrDiaTxt(d.desde) : "del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta); }
+function qrBusca(id) {
+  if (QR_DET && QR_DET.codigo && QR_DET.codigo.id === id) return QR_DET.codigo;
+  var l = QR_CACHE ? QR_CACHE.d.codigos : [], i;
+  for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+  return null;
+}
+function qrMedioDe(clave) { var l = QR_META ? QR_META.medios : [], i; for (i = 0; i < l.length; i++) if (l[i].clave === clave) return l[i]; return null; }
+function qrEnSel(sel, id) { for (var i = 0; i < (sel || []).length; i++) if (sel[i] === id) return true; return false; }
+function qrDefs() {
+  return '<details class="card"><summary>Qué se guarda de cada lectura y cómo se cuenta</summary><div class="qr-defs">' +
+    "<p><b>Lectura:</b> cada vez que un teléfono abre el código. Se guarda el código, la hora y si el teléfono es iPhone, Android u otro.</p>" +
+    "<p><b>Teléfonos distintos, contados por día:</b> el sistema reconoce a un mismo teléfono sólo durante ese día, con una huella anónima que se borra al día siguiente. Si alguien lo lee el lunes y otra vez el jueves, cuenta como dos. Por eso este número no dice cuántas personas distintas hubo en el mes.</p>" +
+    "<p><b>Repetida:</b> el mismo teléfono volvió a leer ese código el mismo día.</p>" +
+    "<p><b>Por día:</b> lecturas entre los días que el código estuvo colocado dentro del periodo. Es el número justo para comparar un código que lleva dos meses con uno que lleva una semana.</p>" +
+    "<p><b>No se guarda:</b> la dirección de internet del teléfono, su ubicación, ni nada que lo ligue a un cliente o a un ticket. No se instala nada en el teléfono.</p>" +
+    '<p class="muted">Los números son aproximados: quien recarga la página cuenta dos veces, y los robots conocidos se descartan pero no todos.</p></div></details>';
+}
+
+// --- la lista ---------------------------------------------------------------
+function qrCabeceraHTML() {
+  return '<div class="fila entre"><div><h1>Códigos QR</h1><div class="muted chico-t">Un código por cada lugar donde se coloca. Así se sabe cuál funciona.</div></div>' +
+    '<button type="button" class="primario" ' + act("qrNuevo") + ">+ Nuevo QR</button></div>";
+}
+function vQR(v, pinta) {
+  if (!v.preset) v.preset = "30";
+  if (!v.medio) v.medio = "todos";
+  if (!v.estado) v.estado = "todos";
+  if (!v.orden) v.orden = "lecturas";
+  if (!v.sel) v.sel = [];
+  if (v.q == null) v.q = "";
+  var clave = qrConsulta(v.preset);
+  if (QR_USA_CACHE && QR_CACHE && QR_CACHE.clave === clave) { QR_USA_CACHE = false; pinta(qrHTML(v, QR_CACHE.d)); return; }
+  QR_USA_CACHE = false;
+  pinta(qrCabeceraHTML() + presetsHTML(QR_PRESETS, v, "qrPreset") + cargando());
+  var token = TOKEN;
+  pedirJSON("/qr" + (clave ? "?" + clave : "")).then(function (d) {
+    if (token !== TOKEN) return;
+    try {
+      listaDe(d, "codigos"); listaDe(d, "medios"); listaDe(d, "destinos");
+      QR_CACHE = { clave: clave, d: d };
+      QR_META = { medios: d.medios, destinos: d.destinos, base: d.base, umbral: d.umbral_sin_lecturas, enlace_listo: d.enlace_listo };
+      pinta(qrHTML(v, d));
+    } catch (e) { pinta(qrCabeceraHTML() + errorHTML(e)); }
+  }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(qrCabeceraHTML() + presetsHTML(QR_PRESETS, v, "qrPreset") + errorHTML(e)); });
+}
+function qrAvisoEnlace() {
+  return '<div class="aviso rojo"><b>La dirección corta todavía no está conectada a la página web.</b> Los códigos ya se pueden crear, pero un código impreso hoy llevaría a una página de error. <b>No mandes a imprimir ninguno</b> hasta que este aviso desaparezca.</div>';
+}
+function qrHTML(v, d) {
+  var t = d.totales || {}, cs = d.codigos, ms = d.medios, i, k, cuenta, html = qrCabeceraHTML();
+  if (d.enlace_listo === false) html += qrAvisoEnlace();
+  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">Todos los números de esta pantalla son ' + qrTextoRango(d) + ".</span></div>";
+  html += '<div class="tiles">' +
+    '<div class="tile"><div class="v">' + qrNum(t.lecturas) + '</div><div class="r">lecturas entre todos los códigos</div></div>' +
+    '<div class="tile"><div class="v">' + qrNum(t.primeras) + '</div><div class="r">teléfonos distintos, contados por día</div></div>' +
+    '<div class="tile"><div class="v">' + qrNum(t.colocados) + '</div><div class="r">códigos colocados</div></div>' +
+    '<div class="tile' + (num(t.sin_lecturas) ? " ojo" : "") + '"><div class="v">' + qrNum(t.sin_lecturas) + '</div><div class="r">colocados y sin lecturas en ' + h(d.umbral_sin_lecturas) + " días o más</div></div></div>";
+  if (!cs.length) return html + '<div class="card"><div class="vacio">Todavía no hay ningún código. Crea el primero con «+ Nuevo QR»: nace en borrador, para probarlo antes de imprimirlo.</div></div>' + qrDefs();
+  html += '<div class="card qr-card"><div class="qr-filtros"><button type="button" class="' + (v.medio === "todos" ? "on" : "") + '" ' + act("qrMedio", "todos") + '>Todos <span class="n">' + cs.length + "</span></button>";
+  for (i = 0; i < ms.length; i++) {
+    cuenta = 0; for (k = 0; k < cs.length; k++) if (cs[k].medio === ms[i].clave) cuenta++;
+    html += '<button type="button" class="qr-m-' + h(ms[i].color) + (v.medio === ms[i].clave ? " on" : "") + '" ' + act("qrMedio", ms[i].clave) + ">" + qrIcono(ms[i].clave) + h(ms[i].nombre) + ' <span class="n">' + cuenta + "</span></button>";
+  }
+  html += '</div><div class="fila"><div class="qr-buscar"><input type="search" id="qr-q" placeholder="Buscar por nombre, lugar o clave" value="' + h(v.q) + '" aria-label="Buscar un código" ' + on("input", "qrBuscar") + "></div>" +
+    '<div><select id="qr-estado" aria-label="Estado" ' + on("change", "qrFiltroEstado") + ">" + opcion("todos", "Todos los estados", v.estado) + opcion("activo", "Colocados", v.estado) + opcion("borrador", "Borradores", v.estado) + opcion("retirado", "Retirados", v.estado) + "</select></div>" +
+    '<div><select id="qr-orden" aria-label="Orden" ' + on("change", "qrOrden") + ">" + opcion("lecturas", "Más lecturas primero", v.orden) + opcion("medio", "Agrupados por medio", v.orden) + opcion("reciente", "Los más nuevos primero", v.orden) + "</select></div></div>";
+  html += '<div id="qr-lista">' + qrFilasHTML(v, d) + "</div></div>";
+  return html + qrDefs();
+}
+function qrFilasHTML(v, d) {
+  var cs = d.codigos, ms = d.medios, lista = [], i, c, t, q = recortar(v.q).toLowerCase(), html = "", peso = { activo: 0, retirado: 1, borrador: 2 }, ordenMedio = {};
+  for (i = 0; i < ms.length; i++) ordenMedio[ms[i].clave] = ms[i].orden;
+  for (i = 0; i < cs.length; i++) {
+    c = cs[i];
+    if (v.medio !== "todos" && c.medio !== v.medio) continue;
+    if (v.estado !== "todos" && c.estado !== v.estado) continue;
+    if (q) { t = (c.nombre + " " + c.lugar + " " + c.clave + " " + c.medio_nombre).toLowerCase(); if (t.indexOf(q) < 0) continue; }
+    lista.push(c);
+  }
+  lista.sort(function (a, b) {
+    if (v.orden === "medio") return (num(ordenMedio[a.medio]) - num(ordenMedio[b.medio])) || (a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0);
+    if (v.orden === "reciente") return b.id - a.id;
+    return (peso[a.estado] - peso[b.estado]) || (num(b.lecturas) - num(a.lecturas)) || (a.id - b.id);
+  });
+  if (!lista.length) html += '<div class="vacio">Ningún código coincide con ese filtro.</div>';
+  for (i = 0; i < lista.length; i++) {
+    c = lista[i];
+    var colocado = !!c.colocado, enSel = qrEnSel(v.sel, c.id);
+    html += '<div class="qr-fila' + (c.estado !== "activo" ? " apagada" : "") + '" ' + act("qrAbrir", c.id) + ">" +
+      qrImg(d.base + c.clave, "qr-56", "Código " + c.clave) + qrIdentidad(c, d.umbral_sin_lecturas, true) +
+      '<div class="qr-spark-c">' + (colocado ? qrSpark(c.serie) : '<span class="muted chico-t">Aún no se coloca</span>') + "</div>" +
+      '<div class="qr-dato"><b>' + (colocado ? qrNum(c.lecturas) : "–") + "</b><span>lecturas</span></div>" +
+      '<div class="qr-dato"><b>' + (c.por_dia != null ? qrDec(c.por_dia) : "–") + "</b><span>por día</span></div>" +
+      '<div class="qr-dato"><b class="chica">' + (colocado ? h(qrHace(c.ultima, d.hoy)) : h(c.pruebas) + " pruebas") + "</b><span>" + (colocado ? "última lectura" : "sin colocar") + "</span></div>" +
+      '<div class="qr-acc"><button type="button" class="chico" ' + act("qrAbrir", c.id) + ">Ver</button>" +
+      (colocado ? '<button type="button" class="chico qr-cmp' + (enSel ? " on" : "") + '" ' + act("qrSel", c.id) + ">" + (enSel ? "✓ En comparación" : "Comparar") + "</button>" : "") + "</div></div>";
+  }
+  if (v.sel.length) {
+    html += '<div class="qr-barra-cmp"><span>' + (v.sel.length === 1 ? "Elige al menos otro código para comparar." : v.sel.length + " códigos elegidos.") + '</span><span class="fila"><button type="button" class="chico" ' + act("qrLimpiarSel") + ">Quitar selección</button>" +
+      '<button type="button" class="primario chico" ' + act("qrComparar") + (v.sel.length < 2 ? " disabled" : "") + ">Comparar lado a lado</button></span></div>";
+  }
+  return html;
+}
+function qrRepinta() { QR_USA_CACHE = true; render(); }
+function qrPreset(k) { VISTA.preset = k; render(); }
+function qrMedio(m) { VISTA.medio = m; qrRepinta(); }
+function qrFiltroEstado(x) { VISTA.estado = x; qrRepinta(); }
+function qrOrden(x) { VISTA.orden = x; qrRepinta(); }
+// Buscar repinta solo las filas, con lo que ya se bajo: la casilla no pierde el foco.
+function qrBuscar(x) { VISTA.q = x; var el = $("#qr-lista"); if (el && QR_CACHE) el.innerHTML = qrFilasHTML(VISTA, QR_CACHE.d); }
+function qrSel(id) {
+  var s = VISTA.sel || [], out = [], i, estaba = false;
+  for (i = 0; i < s.length; i++) { if (s[i] === id) estaba = true; else out.push(s[i]); }
+  if (!estaba) { if (out.length >= 4) { toast("Se comparan hasta 4 códigos a la vez"); return; } out.push(id); }
+  VISTA.sel = out; qrRepinta();
+}
+function qrLimpiarSel() { VISTA.sel = []; qrRepinta(); }
+function qrComparar() { if (!VISTA.sel || VISTA.sel.length < 2) { toast("Elige al menos dos códigos"); return; } ir({ n: "qrcomparar", ids: VISTA.sel.slice(0), preset: VISTA.preset }); }
+function qrAbrir(id) { ir({ n: "qrcodigo", id: id, preset: VISTA.preset || "30" }); }
+
+// --- el detalle de un codigo ------------------------------------------------
+function qrVolverHTML() { return '<div><button type="button" class="liso" ' + act("volver") + ">← Todos los códigos</button></div>"; }
+// La cabeza fija del detalle queda justo debajo de la barra del panel, mida lo que mida.
+function qrAncla() { try { var b = $("header.barra"); if (b && b.offsetHeight) document.documentElement.style.setProperty("--qr-top", (b.offsetHeight + 6) + "px"); } catch (e) { /* sin DOM (arnes) */ } }
+function vQRCodigo(v, pinta) {
+  qrAncla();
+  if (!v.preset) v.preset = "30";
+  pinta(qrVolverHTML() + cargando());
+  var token = TOKEN, q = qrConsulta(v.preset);
+  pedirJSON("/qr-codigo?id=" + encodeURIComponent(v.id) + (q ? "&" + q : "")).then(function (d) {
+    if (token !== TOKEN) return;
+    try {
+      listaDe(d, "por_dia"); listaDe(d, "calor"); listaDe(d, "ultimas"); listaDe(d, "historia");
+      if (!d.codigo) throw new Error("La respuesta no trae el código");
+      QR_DET = d;
+      pinta(qrCodigoHTML(v, d));
+    } catch (e) { pinta(qrVolverHTML() + errorHTML(e)); }
+  }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(qrVolverHTML() + errorHTML(e)); });
+}
+function qrDeltaTxt(d) {
+  var c = d.codigo, n = diasEntre(d.desde, d.hasta) + 1;
+  if (d.anterior == null) return "sin periodo anterior para comparar";
+  if (!num(d.anterior)) return "los " + n + " días anteriores no tuvo ninguna";
+  var p = Math.round((num(c.lecturas) - num(d.anterior)) / num(d.anterior) * 100);
+  return '<span class="' + (p >= 0 ? "qr-sube" : "qr-baja") + '">' + (p >= 0 ? "▲ " : "▼ ") + Math.abs(p) + "%</span> contra los " + n + " días anteriores (" + qrNum(d.anterior) + ")";
+}
+function qrHistoriaHTML(d) {
+  var hs = d.historia, i, html = '<div class="card"><h2>Historia del código</h2><div class="qr-hist">';
+  for (i = 0; i < hs.length; i++) {
+    html += "<div><time>" + fmtFecha(hs[i].dia, false) + "</time><span>" + h(QR_HISTORIA.hasOwnProperty(hs[i].que) ? QR_HISTORIA[hs[i].que] : hs[i].que) + (hs[i].detalle ? '<span class="muted"> · ' + h(hs[i].detalle) + "</span>" : "") + "</span></div>";
+  }
+  return html + "</div></div>";
+}
+function qrTope(m) { if (m <= 4) return 4; if (m <= 10) return 10; if (m <= 20) return 20; if (m <= 40) return 40; return Math.ceil(m / 50) * 50; }
+// Lecturas por dia (por semana si el periodo pasa de dos meses), desde cero,
+// con las marcas de lo que le paso al codigo.
+function qrGrafica(d) {
+  var dias = d.por_dia, porSemana = dias.length > 62, cubos = [], i, j, p, r, mx = 1, s = "";
+  if (porSemana) {
+    for (i = 0; i < dias.length; i += 7) {
+      p = 0; r = 0;
+      for (j = i; j < i + 7 && j < dias.length; j++) { p += num(dias[j].primeras); r += num(dias[j].repetidas); }
+      cubos.push({ d: dias[i].dia, fin: dias[j - 1].dia, p: p, r: r });
+    }
+  } else for (i = 0; i < dias.length; i++) cubos.push({ d: dias[i].dia, fin: dias[i].dia, p: num(dias[i].primeras), r: num(dias[i].repetidas) });
+  for (i = 0; i < cubos.length; i++) if (cubos[i].p + cubos[i].r > mx) mx = cubos[i].p + cubos[i].r;
+  mx = qrTope(mx);
+  var W = 760, H = 230, L = 34, R = 10, T = 26, B = 26, n = cubos.length, paso = (W - L - R) / n, ancho = Math.max(2, Math.min(26, paso * 0.72)), alto = H - T - B, ejes = [0, mx / 2, mx], x, y, hp, hr, tit, cada = Math.ceil(n / 8);
+  for (i = 0; i < ejes.length; i++) {
+    y = T + alto - ejes[i] / mx * alto;
+    s += '<line class="eje" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + ejes[i] + "</text>";
+  }
+  for (i = 0; i < n; i++) {
+    x = L + i * paso + (paso - ancho) / 2; hp = cubos[i].p / mx * alto; hr = cubos[i].r / mx * alto; y = T + alto;
+    tit = (porSemana ? "Semana del " + qrDiaTxt(cubos[i].d) : diaCorto(cubos[i].d)) + ": " + (cubos[i].p + cubos[i].r) + " lecturas (" + cubos[i].r + " repetidas)";
+    if (cubos[i].p) s += '<rect class="b1" x="' + x.toFixed(1) + '" y="' + (y - hp).toFixed(1) + '" width="' + ancho.toFixed(1) + '" height="' + hp.toFixed(1) + '"><title>' + h(tit) + "</title></rect>";
+    if (cubos[i].r) s += '<rect class="b2" x="' + x.toFixed(1) + '" y="' + (y - hp - hr).toFixed(1) + '" width="' + ancho.toFixed(1) + '" height="' + hr.toFixed(1) + '"><title>' + h(tit) + "</title></rect>";
+    if (i % cada === 0) s += '<text x="' + (x + ancho / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + qrDiaTxt(cubos[i].d) + "</text>";
+  }
+  for (j = 0; j < d.historia.length; j++) {
+    var hh = d.historia[j], k = -1, der;
+    if (!QR_MARCA.hasOwnProperty(hh.que)) continue;
+    for (i = 0; i < n; i++) if (hh.dia >= cubos[i].d && hh.dia <= cubos[i].fin) k = i;
+    if (k < 0) continue;
+    x = L + k * paso + paso / 2; der = x > W * 0.7;
+    s += '<line class="marca-l" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (T - 6) + '" y2="' + (T + alto) + '"/><text class="marca-t" x="' + (x + (der ? -5 : 5)).toFixed(1) + '" y="' + (T - 10) + '" text-anchor="' + (der ? "end" : "start") + '">' + h(QR_MARCA[hh.que]) + "</text>";
+  }
+  return '<svg class="qr-graf" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Lecturas por ' + (porSemana ? "semana" : "día") + '">' + s + "</svg>";
+}
+// Dia de la semana por hora, de 7 a 21 h. Devuelve la tabla, el maximo y la hora pico.
+function qrCalor(d) {
+  var m = [], i, j, mx = 0, pd = -1, ph = -1, fuera = 0, x;
+  for (i = 0; i < 7; i++) { m[i] = []; for (j = 0; j < 15; j++) m[i][j] = 0; }
+  for (i = 0; i < d.calor.length; i++) {
+    x = d.calor[i];
+    if (x.hora < 7 || x.hora > 21 || x.dow < 0 || x.dow > 6) { fuera += num(x.n); continue; }
+    m[x.dow][x.hora - 7] += num(x.n);
+  }
+  for (i = 0; i < 7; i++) for (j = 0; j < 15; j++) if (m[i][j] > mx) { mx = m[i][j]; pd = i; ph = j; }
+  return { m: m, mx: mx, fuera: fuera, pico: pd < 0 ? "Sin datos" : DIAS_LARGO[pd] + ", de " + (ph + 7) + " a " + (ph + 8) + " h" };
+}
+function qrCalorHTML(k) {
+  var s = '<div class="qr-calor"><span></span>', j, i, dw, orden = [1, 2, 3, 4, 5, 6, 0], v;
+  for (j = 0; j < 15; j++) s += '<span class="hh">' + ((j + 7) % 2 ? j + 7 : "") + "</span>";
+  for (i = 0; i < 7; i++) {
+    dw = orden[i]; s += "<span>" + DIAS_SEMANA[dw] + "</span>";
+    for (j = 0; j < 15; j++) { v = k.m[dw][j]; s += '<span class="c" style="--p:' + (k.mx ? Math.round(v / k.mx * 100) : 0) + '" title="' + DIAS_LARGO[dw] + ", " + (j + 7) + " a " + (j + 8) + " h: " + v + ' lecturas"></span>'; }
+  }
+  return s + "</div>";
+}
+function qrCodigoHTML(v, d) {
+  var c = d.codigo, dir = d.base + c.clave, i, html = qrVolverHTML();
+  html += '<div class="qr-cabeza">' + qrImg(dir, "qr-84", "Código " + c.clave) + qrIdentidad(c, d.umbral_sin_lecturas, false) + '<div class="qr-acc">' +
+    '<button type="button" class="chico" ' + act("qrImprimir", c.id) + ">Descargar para imprimir</button>" +
+    '<button type="button" class="chico" ' + act("qrEditar", c.id) + ">Editar o cambiar destino</button>" +
+    (c.estado === "activo" ? '<button type="button" class="chico peligro suave" ' + act("qrRetirar", c.id) + ">Retirar</button>" : "") +
+    (c.estado === "retirado" ? '<button type="button" class="chico" ' + act("qrReactivar", c.id) + ">Volver a colocar</button>" : "") + "</div></div>";
+  html += '<div class="card"><dl class="kv qr-kv"><dt>Dirección del código</dt><dd class="mono">' + h(qrSinHttps(dir)) + "</dd><dt>Lleva a</dt><dd>" + h(c.destino_nombre) + ' <span class="muted chico-t">' + h(qrSinHttps(c.destino_url)) + "</span></dd></dl></div>";
+  if (c.estado === "borrador") {
+    return html + '<div class="aviso azul">Este código está en borrador. Ya lleva a su destino, pero sus lecturas son pruebas y no cuentan. Lleva <b>' + h(c.pruebas) + " pruebas</b>. Cuando ya esté impreso y puesto en su lugar, entra a «Descargar para imprimir» y toca «Ya lo coloqué».</div>" + qrHistoriaHTML(d) + qrDefs();
+  }
+  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">' + (d.todo ? "Desde el " + qrDiaTxt(d.desde) : "Del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta)) + " · colocado " + h(c.dias) + " días de ese periodo</span></div>";
+  if (c.dias_sin_lecturas != null && c.dias_sin_lecturas >= d.umbral_sin_lecturas) {
+    html += '<div class="aviso">Lleva <b>' + h(c.dias_sin_lecturas) + " días sin una sola lectura</b>. Conviene revisar si sigue colocado, si se ve y si se alcanza a leer desde donde pasa la gente.</div>";
+  }
+  html += '<div class="tiles">' +
+    '<div class="tile"><div class="v">' + qrNum(c.lecturas) + '</div><div class="r">lecturas · ' + qrDeltaTxt(d) + "</div></div>" +
+    '<div class="tile"><div class="v">' + (c.por_dia != null ? qrDec(c.por_dia) : "–") + '</div><div class="r">lecturas por día colocado</div></div>' +
+    '<div class="tile"><div class="v">' + qrNum(c.primeras) + '</div><div class="r">teléfonos distintos, contados por día</div></div>' +
+    '<div class="tile"><div class="v">' + qrNum(c.repetidas) + '</div><div class="r">repetidas el mismo día' + (num(c.lecturas) ? " · " + Math.round(num(c.repetidas) / num(c.lecturas) * 100) + "%" : "") + "</div></div>" +
+    '<div class="tile"><div class="v qr-v-chica">' + h(qrHace(c.ultima, d.hoy)) + '</div><div class="r">última lectura</div></div></div>';
+  html += '<div class="card"><div class="fila entre"><h2>Lecturas por ' + (d.por_dia.length > 62 ? "semana" : "día") + '</h2><div class="qr-leyenda"><span><i></i>Primera del día</span><span><i class="c2"></i>Repetida</span><span><i class="c3"></i>Cambio en el código</span></div></div>' +
+    (num(c.lecturas) ? qrGrafica(d) : '<div class="vacio">Sin lecturas en este periodo.</div>') + "</div>";
+  var k = qrCalor(d), f = d.familias || {}, tt = num(f.iphone) + num(f.android) + num(f.otro), fams = [["iphone", "d1"], ["android", "d2"], ["otro", "d3"]], barra = "", lista = "";
+  for (i = 0; i < fams.length; i++) {
+    barra += '<i class="' + fams[i][1] + '" style="width:' + (tt ? num(f[fams[i][0]]) / tt * 100 : 0) + '%"></i>';
+    lista += '<div><span><i class="' + fams[i][1] + '"></i>' + QR_FAMILIA[fams[i][0]] + '</span><span class="mono">' + qrNum(f[fams[i][0]]) + " · " + (tt ? Math.round(num(f[fams[i][0]]) / tt * 100) : 0) + "%</span></div>";
+  }
+  html += '<div class="qr-dos"><div class="card"><div class="fila entre"><h2>Cuándo lo leen</h2><span class="muted chico-t">Hora pico: ' + h(k.pico) + "</span></div>" + qrCalorHTML(k) +
+    '<p class="muted chico-t">Hora de Mexicali, de 7 de la mañana a 10 de la noche. Entre más intenso el color, más lecturas.' + (k.fuera ? " Fuera de ese horario: " + k.fuera + "." : "") + "</p></div>" +
+    '<div class="card"><h2>Con qué teléfono</h2><div class="qr-disp" role="img" aria-label="Reparto por tipo de teléfono">' + barra + '</div><div class="qr-disp-l">' + lista + "</div>" +
+    '<p class="muted chico-t">Sólo se distingue la familia del teléfono. No se guarda el modelo ni el navegador.</p></div></div>';
+  var us = d.ultimas, filas = "";
+  for (i = 0; i < us.length; i++) filas += "<tr><td>" + diaCorto(qrDiaLocal(us[i].leido_en)) + '</td><td class="mono">' + h(horaTxt(us[i].leido_en)) + "</td><td>" + h(QR_FAMILIA.hasOwnProperty(us[i].familia) ? QR_FAMILIA[us[i].familia] : us[i].familia) + "</td><td>" + (us[i].primera ? "Primera" : "Repetida") + "</td></tr>";
+  html += '<div class="qr-dos"><div class="card"><h2>Últimas lecturas</h2><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Hora</th><th>Teléfono</th><th>Ese día</th></tr></thead><tbody>' +
+    (filas || '<tr><td colspan="4" class="vacio">Sin lecturas en este periodo.</td></tr>') + '</tbody></table></div><p class="muted chico-t">Esto es todo lo que se guarda de cada lectura.</p></div>' + qrHistoriaHTML(d) + "</div>";
+  return html + qrDefs();
+}
+
+// --- comparar lado a lado -----------------------------------------------------
+function vQRComparar(v, pinta) {
+  var ids = v.ids || [], res = [], faltan = ids.length, fallo = null, token = TOKEN, q, i;
+  if (!v.preset) v.preset = "30";
+  q = qrConsulta(v.preset);
+  if (ids.length < 2) { pinta(qrVolverHTML() + '<div class="vacio">Elige al menos dos códigos en la lista.</div>'); return; }
+  pinta(qrVolverHTML() + cargando());
+  function listo() {
+    faltan--;
+    if (faltan || token !== TOKEN) return;
+    if (fallo) { pinta(qrVolverHTML() + errorHTML(fallo)); return; }
+    pinta(qrCompararHTML(v, res));
+  }
+  function uno(k) {
+    pedirJSON("/qr-codigo?id=" + encodeURIComponent(ids[k]) + (q ? "&" + q : "")).then(function (d) {
+      if (!d.codigo || !Array.isArray(d.calor)) fallo = new Error("La respuesta no trae el código"); else res[k] = d;
+      listo();
+    }, function (e) { if (e.message !== "codigo") fallo = e; listo(); });
+  }
+  for (i = 0; i < ids.length; i++) uno(i);
+}
+function qrCompararHTML(v, res) {
+  var n = res.length, i, j, mejor = -1, mv = -1, tope = 1, c, html = qrVolverHTML();
+  for (i = 0; i < n; i++) {
+    c = res[i].codigo;
+    if (num(c.dias) > 0 && c.por_dia != null && num(c.por_dia) > mv) { mv = num(c.por_dia); mejor = i; }
+    for (j = 0; j < (c.serie || []).length; j++) if (num(c.serie[j]) > tope) tope = num(c.serie[j]);
+  }
+  // Si todos empatan en cero no hay ganador que pintar.
+  if (mv <= 0) mejor = -1;
+  function fila(rotulo, fn, gana) {
+    var s = '<div class="lbl">' + rotulo + "</div>", k;
+    for (k = 0; k < n; k++) s += '<div class="num' + (gana && k === mejor ? " gana" : "") + '">' + fn(res[k].codigo, res[k]) + "</div>";
+    return s;
+  }
+  html += '<div class="fila entre"><h1>Comparación de ' + n + " códigos</h1>" + presetsHTML(QR_PRESETS, v, "qrPreset") + "</div>";
+  html += '<div class="card"><div class="tabla-wrap"><div class="qr-cmp-t" style="grid-template-columns:minmax(150px,1fr) repeat(' + n + ', minmax(170px,1fr)); min-width:' + (150 + n * 170) + 'px"><div></div>';
+  for (i = 0; i < n; i++) {
+    c = res[i].codigo;
+    html += '<div class="col-h">' + qrImg(res[i].base + c.clave, "qr-56", "Código " + c.clave) + qrChipMedio(c.medio, c.medio_nombre, c.medio_color) + '<div class="qr-nombre">' + h(c.nombre) + '</div><div class="qr-lugar">' + h(c.lugar) + '</div><div><span class="qr-clave">/q/<b>' + h(c.clave) + "</b></span></div></div>";
+  }
+  html += fila("Lecturas por día colocado", function (x) { return x.por_dia != null ? qrDec(x.por_dia) : "–"; }, true) +
+    fila("Lecturas", function (x) { return qrNum(x.lecturas); }) +
+    fila("Días colocado en el periodo", function (x) { return h(x.dias); }) +
+    fila("Teléfonos distintos, por día", function (x) { return qrNum(x.primeras); }) +
+    fila("Repetidas el mismo día", function (x) { return num(x.lecturas) ? Math.round(num(x.repetidas) / num(x.lecturas) * 100) + "%" : "–"; }) +
+    fila("iPhone", function (x, d) { var f = d.familias || {}, t = num(f.iphone) + num(f.android) + num(f.otro); return t ? Math.round(num(f.iphone) / t * 100) + "%" : "–"; }) +
+    fila("Hora pico", function (x, d) { return '<span class="chico-t">' + h(qrCalor(d).pico) + "</span>"; }) +
+    fila("Última lectura", function (x, d) { return '<span class="chico-t">' + h(qrHace(x.ultima, d.hoy)) + "</span>"; }) +
+    fila("Tendencia, todos a la misma escala", function (x) { return qrSpark(x.serie, tope); });
+  html += '</div></div><p class="muted chico-t">En verde, el que más lecturas tiene por día colocado. Se compara por día y no por total, para que uno recién colocado no salga perdiendo sólo por llevar menos tiempo.</p></div>';
+  return html;
+}
+
+// --- alta y cambio -------------------------------------------------------------
+function qrNuevo() { qrModal(null); }
+function qrEditar(id) { var c = qrBusca(id); if (!c) { toast("Ese código ya no está en la lista: vuelve a cargar"); return; } qrModal(c); }
+function qrModal(c) {
+  if (!QR_META) { toast("Abre primero la lista de códigos"); return; }
+  var ms = QR_META.medios, ds = QR_META.destinos, i, esOtro = !!c, ops = "", radios = "";
+  for (i = 0; i < ds.length; i++) {
+    if (c && ds[i].url === c.destino_url) esOtro = false;
+    ops += '<option value="' + i + '"' + (c && ds[i].url === c.destino_url ? " selected" : "") + ">" + h(ds[i].nombre) + " · " + h(qrSinHttps(ds[i].url)) + "</option>";
+  }
+  ops += '<option value="otro"' + (esOtro ? " selected" : "") + ">Otra dirección…</option>";
+  for (i = 0; i < ms.length; i++) radios += '<button type="button" class="qr-m-' + h(ms[i].color) + '" data-medio="' + h(ms[i].clave) + '" aria-pressed="' + (c && c.medio === ms[i].clave ? "true" : "false") + '" ' + act("qrMedioSel", ms[i].clave) + ">" + qrIcono(ms[i].clave) + h(ms[i].nombre) + "</button>";
+  var html = "<h2>" + (c ? "Editar " + h(c.nombre) : "Nuevo código QR") + '</h2><div class="form">' +
+    '<div class="campo"><label>¿En qué va impreso?</label><div class="qr-radios" id="qr-medios">' + radios + "</div></div>" +
+    '<div class="campo"><label for="qr-nombre">Nombre</label><input type="text" id="qr-nombre" maxlength="80" placeholder="Espectacular del bulevar" value="' + h(c ? c.nombre : "") + '" autocomplete="off"></div>' +
+    '<div class="campo"><label for="qr-lugar">Dónde va a estar</label><input type="text" id="qr-lugar" maxlength="160" placeholder="Sentido oriente, antes del semáforo" value="' + h(c ? c.lugar : "") + '" autocomplete="off"><div class="mini">Lo que te haga reconocerlo sin dudar: la calle, el sentido, el lote de tarjetas.</div></div>' +
+    '<div class="campo"><label for="qr-destino">A dónde lleva</label><select id="qr-destino" ' + on("change", "qrDestinoSel") + ">" + ops + '</select><div class="mini">Se puede cambiar después sin reimprimir: el código impreso no cambia.</div></div>' +
+    '<div id="qr-otro"' + (esOtro ? "" : " hidden") + ' class="form"><div class="campo"><label for="qr-dnombre">Nombre corto del destino</label><input type="text" id="qr-dnombre" maxlength="80" placeholder="Reseñas de Google" value="' + h(esOtro && c ? c.destino_nombre : "") + '" autocomplete="off"></div>' +
+    '<div class="campo"><label for="qr-durl">Dirección completa</label><input type="text" id="qr-durl" maxlength="500" placeholder="https://…" value="' + h(esOtro && c ? c.destino_url : "") + '" autocomplete="off"></div></div>' +
+    (c ? "" : '<div class="aviso azul chico-t">Un código por cada lugar. Si el mismo anuncio va en dos espectaculares, son dos códigos: con uno solo no se sabría cuál de los dos funciona. Nace en borrador, para probarlo antes de imprimir.</div>') +
+    '<div id="acc-prev"></div><div class="pie"><button type="button" ' + act("cerrar") + '>Cancelar</button><button type="button" id="acc-ok" class="primario" ' + act("qrGuardar", c ? c.id : null) + ">" + (c ? "Guardar" : "Crear en borrador") + "</button></div></div>";
+  ACC = { qr: c ? c.id : 0, medio: c ? c.medio : "" };
+  abrir(html);
+}
+function qrMedioSel(m) {
+  if (!ACC) return;
+  ACC.medio = m;
+  var bs = document.querySelectorAll ? document.querySelectorAll("#qr-medios button") : [], i;
+  for (i = 0; i < bs.length; i++) bs[i].setAttribute("aria-pressed", bs[i].getAttribute("data-medio") === m ? "true" : "false");
+}
+function qrDestinoSel(val) { var o = $("#qr-otro"); if (o) o.hidden = val !== "otro"; }
+function qrGuardar(id) {
+  var cfg = ACC;
+  if (!cfg || !QR_META) return;
+  var nombre = recortar($("#qr-nombre") ? $("#qr-nombre").value : ""), lugar = recortar($("#qr-lugar") ? $("#qr-lugar").value : "");
+  var sel = $("#qr-destino") ? $("#qr-destino").value : "otro", dn, du, dd;
+  if (sel === "otro") { dn = recortar($("#qr-dnombre") ? $("#qr-dnombre").value : ""); du = recortar($("#qr-durl") ? $("#qr-durl").value : ""); }
+  else { dd = QR_META.destinos[+sel]; dn = dd ? dd.nombre : ""; du = dd ? dd.url : ""; }
+  if (!cfg.medio) { toast("Elige en qué va impreso"); return; }
+  if (!nombre) { toast("Ponle un nombre al código"); return; }
+  if (!lugar) { toast("Di dónde va a estar: es lo que lo distingue"); return; }
+  if (!dn) { toast("Ponle un nombre corto al destino"); return; }
+  if (!/^https:\/\/[^\s\/]+\.\S+$/.test(du)) { toast("El destino tiene que ser una dirección completa que empiece con https://"); return; }
+  var ok = $("#acc-ok"); if (ok) ok.disabled = true;
+  accion("/qr-guardar", { id: id, nombre: nombre, medio: cfg.medio, lugar: lugar, destino_nombre: dn, destino_url: du }).then(function (r) {
+    var mismo = ACC === cfg, p;
+    if (!r.ok) { if (!mismo) return; p = $("#acc-prev"); if (p) p.innerHTML = pintarPrevia(r); if (ok) ok.disabled = false; return; }
+    toast(r.resumen || "Guardado"); if (mismo) cerrar();
+    QR_CACHE = null;
+    if (!id && r.id) ir({ n: "qrcodigo", id: r.id, preset: "30" }); else render();
+  }, function (e) { if ((e && e.message === "codigo") || ACC !== cfg) return; var p = $("#acc-prev"); if (p) p.innerHTML = errorHTML(e); if (ok) ok.disabled = false; });
+}
+
+// --- imprimir, colocar, retirar ---------------------------------------------------
+function qrImprimir(id) {
+  var c = qrBusca(id);
+  if (!c || !QR_META) { toast("Ese código ya no está en la lista: vuelve a cargar"); return; }
+  var m = qrMedioDe(c.medio), dir = QR_META.base + c.clave;
+  var html = '<div class="fila entre"><h2>Descargar para imprimir</h2>' + qrChipMedio(c.medio, c.medio_nombre, c.medio_color) + "</div>" +
+    (QR_META.enlace_listo === false ? qrAvisoEnlace() : "") +
+    '<div class="qr-lado"><div class="qr-pieza">' + qrImg(dir, "qr-200", "Código " + c.clave) + '<span class="etq">RUSH · ' + h(c.clave) + '</span><div class="qr-nombre">' + h(c.nombre) + '</div><div class="muted chico-t">La clave va impresa debajo del código. Así, parado frente al anuncio, sabes cuál renglón del panel es.</div></div>' +
+    '<div class="form"><div class="muted chico-t"><b>Para que se alcance a leer</b></div><ul class="qr-guia">' +
+    (m ? "<li>Se lee " + h(m.se_lee) + ". Tamaño mínimo impreso: <b>" + h(m.tamano_minimo) + "</b> (la décima parte de la distancia).</li>" : "") +
+    "<li>Negro sobre blanco y con su margen blanco completo. El archivo ya lo trae: no lo recortes ni lo encimes en una foto.</li>" +
+    "<li>Ponle al lado una frase que diga qué gana quien lo lee" + (m ? ", por ejemplo «" + h(m.frase) + "»" : "") + ".</li>" +
+    "<li>Antes de mandar a imprimir todo, imprime uno y léelo desde donde va a estar la gente.</li></ul>" +
+    '<div class="fila"><button type="button" ' + act("qrDescargar", c.id, "png") + '>Descargar PNG</button><button type="button" ' + act("qrDescargar", c.id, "svg") + ">Descargar SVG para imprenta</button></div>" +
+    (c.estado === "borrador" ? '<div class="aviso azul chico-t">Mientras esté en borrador, las lecturas son pruebas y no cuentan. Cuando ya esté puesto en su lugar, avisa aquí para empezar a contar desde hoy.</div>' : "") + "</div></div>" +
+    '<div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button>" + (c.estado === "borrador" ? '<button type="button" id="acc-ok" class="primario" ' + act("qrColocar", c.id) + ">Ya lo coloqué: empezar a contar</button>" : "") + "</div>";
+  ACC = { qr: c.id, imprimir: true };
+  abrir(html, true);
+}
+function qrDescargar(id, tipo) {
+  var c = qrBusca(id);
+  if (!c || !QR_META) { toast("Ese código ya no está en la lista: vuelve a cargar"); return; }
+  var texto = QR_META.base + c.clave, etiqueta = "RUSH · " + c.clave, nombre = "QR " + c.clave + " " + String(c.nombre).replace(/[^A-Za-z0-9 _-]+/g, "").slice(0, 40);
+  try {
+    if (tipo === "svg") {
+      facGuardarArchivo(nombre + ".svg", "image/svg+xml", btoa(unescape(encodeURIComponent(qrArchivoSVG(texto, etiqueta)))));
+    } else {
+      var m = qrMatriz(texto), n = m.length, e = 24, t = n + 8, cv = document.createElement("canvas"), g, f, k, url;
+      cv.width = t * e; cv.height = Math.round((t + 4.5) * e);
+      g = cv.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      g.fillStyle = "#000";
+      for (f = 0; f < n; f++) for (k = 0; k < n; k++) if (m[f][k]) g.fillRect((k + 4) * e, (f + 4) * e, e, e);
+      g.font = Math.round(2.6 * e) + "px Consolas, Menlo, monospace"; g.textAlign = "center";
+      g.fillText(etiqueta, cv.width / 2, (t + 2.6) * e);
+      url = cv.toDataURL("image/png");
+      facGuardarArchivo(nombre + ".png", "image/png", url.slice(url.indexOf(",") + 1));
+    }
+    toast("Descargado: " + nombre + "." + tipo);
+  } catch (err) { toast("No se pudo generar el archivo: " + (err && err.message ? err.message : err)); }
+}
+function qrColocar(id) {
+  var cfg = ACC, ok = $("#acc-ok");
+  if (ok) ok.disabled = true;
+  accion("/qr-estado", { id: id, estado: "activo" }).then(function (r) {
+    if (!r.ok) { toast(r.error || "No se pudo colocar"); if (ok) ok.disabled = false; return; }
+    toast(r.resumen || "Colocado"); if (ACC === cfg) cerrar();
+    QR_CACHE = null; render();
+  }, function (e) { if (e && e.message === "codigo") return; toast("No se pudo colocar: " + (e && e.message ? e.message : e)); if (ok) ok.disabled = false; });
+}
+function qrRetirar(id) {
+  var c = qrBusca(id);
+  abrirSimple("¿Retirar este código?", (c ? "<b>" + h(c.nombre) + "</b>. " : "") + "Úsalo cuando el anuncio ya se quitó: deja de contar como colocado desde hoy. El código impreso nunca deja de funcionar: si alguien lo lee después, lo sigue llevando a su destino.", "/qr-estado", { id: id, estado: "retirado" }, "Retirar");
+}
+function qrReactivar(id) {
+  var c = qrBusca(id);
+  abrirSimple("¿Volver a colocarlo?", (c ? "<b>" + h(c.nombre) + "</b>. " : "") + "Vuelve a contar como colocado. Los días que estuvo retirado cuentan como colocado en los promedios.", "/qr-estado", { id: id, estado: "activo" }, "Volver a colocar");
+}
+// FIN QR (el arnes pruebas/panel-qr.sh corta aqui)
+
+// ---------------------------------------------------------------------
 // DESPACHO DE ACCIONES Y ARRANQUE
 // ---------------------------------------------------------------------
 var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAccion: confirmarAccion, confirmarSimple: confirmarSimple, previaRetrasada: previaRetrasada,
@@ -3053,7 +3830,10 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   comMes: comMes, comTickets: comTickets, comPagar: comPagar, comTarifa: comTarifa, comTarifaProd: comTarifaProd, comTarifaCambio: comTarifaCambio, comTarifaGuardar: comTarifaGuardar,
   // Facturacion (235)
   facAplicar: facAplicar, facPreset: facPreset, facFallidas: facFallidas, facReenviar: facReenviar, facOtroCorreo: facOtroCorreo, facEnviar: facEnviar, facDescargar: facDescargar,
-  facVerTicket: facVerTicket, facIrCliente: facIrCliente };
+  facVerTicket: facVerTicket, facIrCliente: facIrCliente,
+  // Codigos QR (250)
+  qrNuevo: qrNuevo, qrPreset: qrPreset, qrMedio: qrMedio, qrBuscar: qrBuscar, qrFiltroEstado: qrFiltroEstado, qrOrden: qrOrden, qrAbrir: qrAbrir, qrSel: qrSel, qrLimpiarSel: qrLimpiarSel, qrComparar: qrComparar,
+  qrImprimir: qrImprimir, qrEditar: qrEditar, qrRetirar: qrRetirar, qrReactivar: qrReactivar, qrMedioSel: qrMedioSel, qrDestinoSel: qrDestinoSel, qrGuardar: qrGuardar, qrDescargar: qrDescargar, qrColocar: qrColocar };
 function despachar(e, tipoEvento) {
   var el = e.target.closest("[data-act]"); if (!el) return;
   var esperado = el.getAttribute("data-on") || "click"; if (esperado !== tipoEvento) return;
