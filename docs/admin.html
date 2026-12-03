@@ -3134,7 +3134,9 @@ function usrBorrar(clave, nombre) {
 // en la cabeza fija del detalle y en cada columna de la comparacion.
 //
 // La imagen del codigo se genera AQUI, sin librerias ni servicios de fuera
-// (qrMatriz: modo byte, correccion M, versiones 1 a 6). Se comprobo modulo
+// (qrMatriz: modo byte o alfanumerico, correccion M, versiones 1 a 6). La
+// direccion corta se codifica en MAYUSCULAS y modo alfanumerico (qrMatrizDe):
+// asi cabe en 25x25 en vez de 29x29 y se lee de mas lejos. Se comprobo modulo
 // por modulo contra la libreria qrcode-generator al construirla.
 // Sin metodos de arreglo, trim ni JSON: el arnes JScript lo ejecuta.
 // ---------------------------------------------------------------------
@@ -3189,14 +3191,30 @@ function qrBytes(texto) {
   }
   return out;
 }
-function qrPalabras(texto) {
-  var b = qrBytes(texto), v, i, k, n, bits = [];
-  for (v = 1; v <= 6; v++) if (b.length <= QR_VER[v].dat - 2) break;
+// El modo alfanumerico del estandar: 45 simbolos, dos por cada 11 bits. Una
+// direccion en MAYUSCULAS cabe entera; en minusculas no (va en modo byte).
+var QR_ALFA = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+function qrEsAlfa(texto) {
+  if (!texto.length) return false;
+  for (var i = 0; i < texto.length; i++) if (QR_ALFA.indexOf(texto.charAt(i)) < 0) return false;
+  return true;
+}
+function qrPalabras(texto, alfa) {
+  if (alfa && !qrEsAlfa(texto)) alfa = false;
+  var b = alfa ? null : qrBytes(texto), largo = alfa ? texto.length : b.length, v, i, k, n, bits = [];
+  var nbits = alfa ? 13 + 11 * Math.floor(largo / 2) + 6 * (largo % 2) : 12 + 8 * largo;
+  for (v = 1; v <= 6; v++) if (nbits <= QR_VER[v].dat * 8) break;
   if (v > 6) return null;
   var info = QR_VER[v];
   function pon(val, largo) { for (var q = largo - 1; q >= 0; q--) bits.push((val >> q) & 1); }
-  pon(4, 4); pon(b.length, 8);
-  for (i = 0; i < b.length; i++) pon(b[i], 8);
+  if (alfa) {
+    pon(2, 4); pon(largo, 9);
+    for (i = 0; i + 1 < largo; i += 2) pon(QR_ALFA.indexOf(texto.charAt(i)) * 45 + QR_ALFA.indexOf(texto.charAt(i + 1)), 11);
+    if (largo % 2) pon(QR_ALFA.indexOf(texto.charAt(largo - 1)), 6);
+  } else {
+    pon(4, 4); pon(largo, 8);
+    for (i = 0; i < largo; i++) pon(b[i], 8);
+  }
   for (i = 0; i < 4 && bits.length < info.dat * 8; i++) bits.push(0);
   while (bits.length % 8) bits.push(0);
   var cw = [];
@@ -3250,8 +3268,9 @@ function qrPenal(m) {
 }
 // La matriz del codigo: m[fila][columna] === true es un modulo negro.
 // `mascaraFija` es solo para comprobarlo contra otra libreria.
-function qrMatriz(texto, mascaraFija) {
-  var pal = qrPalabras(texto);
+// `alfa` pide el modo alfanumerico (si el texto no cabe en el, va en byte).
+function qrMatriz(texto, mascaraFija, alfa) {
+  var pal = qrPalabras(texto, alfa);
   if (!pal) return null;
   var n = pal.v * 4 + 17, i, j, fun = [], base = [];
   for (i = 0; i < n; i++) { fun[i] = []; base[i] = []; for (j = 0; j < n; j++) { fun[i][j] = false; base[i][j] = false; } }
@@ -3305,6 +3324,11 @@ function qrMatriz(texto, mascaraFija) {
   else for (k = 0; k < 8; k++) { pen = qrPenal(construir(k, true)); if (k === 0 || pen < minimo) { minimo = pen; mejor = k; } }
   return construir(mejor, false);
 }
+// La matriz que se IMPRIME para una direccion: en mayusculas y modo
+// alfanumerico cuando se puede (la direccion corta siempre puede: la pagina
+// web atiende /Q/ y la clave se lee sin distinguir mayusculas).
+function qrTextoImpreso(dir) { var t = String(dir).toUpperCase(); return qrEsAlfa(t) ? t : String(dir); }
+function qrMatrizDe(dir) { var t = qrTextoImpreso(dir); return qrMatriz(t, null, true); }
 function qrCamino(m, margen) {
   var d = [], f, c, n = m.length;
   for (f = 0; f < n; f++) for (c = 0; c < n; c++) if (m[f][c]) d.push("M" + (c + margen) + " " + (f + margen) + "h1v1h-1z");
@@ -3312,13 +3336,13 @@ function qrCamino(m, margen) {
 }
 function qrImg(texto, clase, rotulo) {
   var q = QR_MATRICES[texto], m;
-  if (!q) { m = qrMatriz(texto); if (!m) return ""; q = QR_MATRICES[texto] = { n: m.length, d: qrCamino(m, 4) }; }
+  if (!q) { m = qrMatrizDe(texto); if (!m) return ""; q = QR_MATRICES[texto] = { n: m.length, d: qrCamino(m, 4) }; }
   var t = q.n + 8;
   return '<svg class="qr-img ' + clase + '" viewBox="0 0 ' + t + " " + t + '" shape-rendering="crispEdges" role="img" aria-label="' + h(rotulo || "Código QR") + '"><rect width="' + t + '" height="' + t + '" fill="#fff"/><path d="' + q.d + '" fill="#000"/></svg>';
 }
 // El archivo para la imprenta: el codigo con su margen blanco y la clave debajo.
 function qrArchivoSVG(texto, etiqueta) {
-  var m = qrMatriz(texto);
+  var m = qrMatrizDe(texto);
   if (!m) return null;
   var t = m.length + 8, alto = t + 4.5;
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + t + " " + alto + '" width="' + (t * 24) + '" height="' + (alto * 24) + '" shape-rendering="crispEdges"><rect width="' + t + '" height="' + alto + '" fill="#fff"/><path d="' + qrCamino(m, 4) + '" fill="#000"/>' +
@@ -3806,7 +3830,7 @@ function qrDescargar(id, tipo) {
     if (tipo === "svg") {
       facGuardarArchivo(nombre + ".svg", "image/svg+xml", btoa(unescape(encodeURIComponent(qrArchivoSVG(texto, etiqueta)))));
     } else {
-      var m = qrMatriz(texto), n = m.length, e = 24, t = n + 8, cv = document.createElement("canvas"), g, f, k, url;
+      var m = qrMatrizDe(texto), n = m.length, e = 24, t = n + 8, cv = document.createElement("canvas"), g, f, k, url;
       cv.width = t * e; cv.height = Math.round((t + 4.5) * e);
       g = cv.getContext("2d");
       g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
