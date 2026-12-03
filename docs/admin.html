@@ -247,6 +247,10 @@
   .qr-cabeza .qr-ident { flex:1; min-width:220px; }
   .qr-cabeza .qr-nombre { font-size:20px; }
   @media (max-width:720px) { .qr-cabeza { position:static; } .qr-cabeza .qr-img { width:64px; height:64px; } }
+  .qr-prueba { border:2px dashed var(--morado); border-radius:14px; padding:12px; margin:12px 0; display:flex; flex-direction:column; gap:12px; }
+  .qr-prueba > * { margin-top:0; margin-bottom:0; }
+  .qr-prueba-t { font-weight:700; color:var(--morado); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip.qr-prueba-chip { color:var(--morado); border-color:var(--morado); font-weight:700; letter-spacing:.04em; }
   .qr-kv { grid-template-columns:170px minmax(0,1fr); } .qr-kv dd { overflow-wrap:anywhere; }
   @media (max-width:520px) { .qr-kv { grid-template-columns:1fr; } }
   .qr-sube { color:var(--verde); font-weight:700; } .qr-baja { color:var(--rojo); font-weight:700; }
@@ -3444,6 +3448,7 @@ function qrDefs() {
     "<p><b>Repetida:</b> el mismo teléfono volvió a leer ese código el mismo día.</p>" +
     "<p><b>Por día:</b> lecturas entre los días que el código estuvo colocado dentro del periodo. Es el número justo para comparar un código que lleva dos meses con uno que lleva una semana.</p>" +
     "<p><b>«Desde que se colocó»</b> muestra como máximo el último año.</p>" +
+    "<p><b>Pruebas:</b> mientras un código está en borrador, lo que se lea se guarda igual y se ve en su detalle marcado como PRUEBA, pero no entra a ningún total. Al tocar «Ya lo coloqué» esas pruebas se borran.</p>" +
     "<p><b>Lo que no guardamos:</b> en nuestra base no queda la dirección de internet del teléfono, su ubicación, ni nada que lo ligue a un cliente o a un ticket, y no se instala nada en el teléfono. Los servidores por donde pasa la lectura (la página web y la base) sí anotan esa dirección unos días en sus registros técnicos, como cualquier sitio web; ahí no se consulta ni se liga a nada.</p>" +
     "<p><b>Topes:</b> de un mismo teléfono y de un mismo código se guarda un máximo de lecturas al día. Lo que pase de ahí llega igual a su destino, pero ya no se cuenta; si un código llega a su tope, sale un aviso en Pendientes.</p>" +
     '<p class="muted">Los números son aproximados: quien recarga la página cuenta dos veces, y los robots conocidos se descartan pero no todos.</p></div></details>';
@@ -3648,35 +3653,41 @@ function qrCodigoHTML(v, d) {
     (c.estado === "activo" ? '<button type="button" class="chico peligro suave" ' + act("qrRetirar", c.id) + ">Retirar</button>" : "") +
     (c.estado === "retirado" ? '<button type="button" class="chico" ' + act("qrReactivar", c.id) + ">Volver a colocar</button>" : "") + "</div></div>";
   html += '<div class="card"><dl class="kv qr-kv"><dt>Dirección del código</dt><dd class="mono">' + h(qrSinHttps(dir)) + "</dd><dt>Lleva a</dt><dd>" + h(c.destino_nombre) + ' <span class="muted chico-t">' + h(qrSinHttps(c.destino_url)) + "</span></dd></dl></div>";
-  if (c.estado === "borrador") {
-    return html + '<div class="aviso azul">Este código está en borrador. Ya lleva a su destino, pero sus lecturas son pruebas y no cuentan. Lleva <b>' + qrPl(c.pruebas, "prueba", "pruebas") + '</b>. <button type="button" class="chico" ' + act("render") + ">Actualizar</button><br>Cuando ya esté impreso y puesto en su lugar, entra a «Descargar para imprimir» y toca «Ya lo coloqué».</div>" + qrHistoriaHTML(d) + qrDefs();
+  // Un codigo en BORRADOR muestra la misma analitica, marcada como PRUEBA
+  // (253): sus lecturas se guardan igual y la base las borra al colocarlo.
+  var prueba = c.estado === "borrador", marca = prueba ? ' <span class="chip qr-prueba-chip">PRUEBA</span>' : "", an = "";
+  if (prueba) {
+    html += '<div class="aviso azul">Este código está en borrador. Ya lleva a su destino, y lo que se lea ahora son <b>pruebas</b>: no cuentan como lecturas reales. Lleva <b>' + qrPl(c.pruebas, "prueba", "pruebas") + '</b>. <button type="button" class="chico" ' + act("render") + ">Actualizar</button><br>Cuando ya esté impreso y puesto en su lugar, entra a «Descargar para imprimir» y toca «Ya lo coloqué»: la analítica de prueba de abajo <b>se borra</b> y empieza a contar de verdad.</div>";
+    an += '<div class="qr-prueba-t"><span class="chip qr-prueba-chip">PRUEBA</span> Analítica de prueba · se borra al tocar «Ya lo coloqué»</div>';
   }
-  html += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">' + (d.todo ? "Desde el " + qrDiaTxt(d.desde) : "Del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta)) + " · colocado " + qrPl(c.dias, "día", "días") + " de ese periodo</span></div>";
-  if (c.dias_sin_lecturas != null && c.dias_sin_lecturas >= d.umbral_sin_lecturas) {
-    html += '<div class="aviso">Lleva <b>' + h(c.dias_sin_lecturas) + " días sin una sola lectura</b>. Conviene revisar si sigue colocado, si se ve y si se alcanza a leer desde donde pasa la gente.</div>";
+  an += '<div class="fila entre">' + presetsHTML(QR_PRESETS, v, "qrPreset") + '<span class="muted chico-t">' + (d.todo ? "Desde el " + qrDiaTxt(d.desde) : "Del " + qrDiaTxt(d.desde) + " al " + qrDiaTxt(d.hasta)) + (prueba ? " · lecturas de prueba" : " · colocado " + qrPl(c.dias, "día", "días") + " de ese periodo") + "</span></div>";
+  if (!prueba && c.dias_sin_lecturas != null && c.dias_sin_lecturas >= d.umbral_sin_lecturas) {
+    an += '<div class="aviso">Lleva <b>' + h(c.dias_sin_lecturas) + " días sin una sola lectura</b>. Conviene revisar si sigue colocado, si se ve y si se alcanza a leer desde donde pasa la gente.</div>";
   }
-  html += '<div class="tiles">' +
-    '<div class="tile"><div class="v">' + qrNum(c.lecturas) + '</div><div class="r">lecturas · ' + qrDeltaTxt(d) + "</div></div>" +
-    '<div class="tile"><div class="v">' + (c.por_dia != null ? qrDec(c.por_dia) : "–") + '</div><div class="r">lecturas por día colocado</div></div>' +
+  an += '<div class="tiles">' +
+    '<div class="tile"><div class="v">' + qrNum(c.lecturas) + '</div><div class="r">' + (prueba ? "lecturas de prueba" : "lecturas · " + qrDeltaTxt(d)) + "</div></div>" +
+    (prueba ? "" : '<div class="tile"><div class="v">' + (c.por_dia != null ? qrDec(c.por_dia) : "–") + '</div><div class="r">lecturas por día colocado</div></div>') +
     '<div class="tile"><div class="v">' + qrNum(c.primeras) + '</div><div class="r">teléfonos distintos, contados por día</div></div>' +
     '<div class="tile"><div class="v">' + qrNum(c.repetidas) + '</div><div class="r">repetidas el mismo día' + (num(c.lecturas) ? " · " + Math.round(num(c.repetidas) / num(c.lecturas) * 100) + "%" : "") + "</div></div>" +
-    '<div class="tile"><div class="v qr-v-chica">' + h(qrHace(c.ultima, d.hoy)) + '</div><div class="r">última lectura</div></div></div>';
-  html += '<div class="card"><div class="fila entre"><h2>Lecturas por ' + (d.por_dia.length > 62 ? "semana" : "día") + '</h2><div class="qr-leyenda"><span><i></i>Primera del día</span><span><i class="c2"></i>Repetida</span><span><i class="c3"></i>Cambio en el código</span></div></div>' +
-    (num(c.lecturas) ? qrGrafica(d) : '<div class="vacio">Sin lecturas en este periodo.</div>') + "</div>";
+    '<div class="tile"><div class="v qr-v-chica">' + h(qrHace(c.ultima, d.hoy)) + '</div><div class="r">' + (prueba ? "última prueba" : "última lectura") + "</div></div></div>";
+  an += '<div class="card"><div class="fila entre"><h2>Lecturas por ' + (d.por_dia.length > 62 ? "semana" : "día") + marca + '</h2><div class="qr-leyenda"><span><i></i>Primera del día</span><span><i class="c2"></i>Repetida</span><span><i class="c3"></i>Cambio en el código</span></div></div>' +
+    (num(c.lecturas) ? qrGrafica(d) : '<div class="vacio">' + (prueba ? "Todavía no hay pruebas en este periodo. Escanea el código y toca «Actualizar»." : "Sin lecturas en este periodo.") + "</div>") + "</div>";
   var k = qrCalor(d), f = d.familias || {}, tt = num(f.iphone) + num(f.android) + num(f.otro), fams = [["iphone", "d1"], ["android", "d2"], ["otro", "d3"]], barra = "", lista = "";
   for (i = 0; i < fams.length; i++) {
     barra += '<i class="' + fams[i][1] + '" style="width:' + (tt ? num(f[fams[i][0]]) / tt * 100 : 0) + '%"></i>';
     lista += '<div><span><i class="' + fams[i][1] + '"></i>' + QR_FAMILIA[fams[i][0]] + '</span><span class="mono">' + qrNum(f[fams[i][0]]) + " · " + (tt ? Math.round(num(f[fams[i][0]]) / tt * 100) : 0) + "%</span></div>";
   }
-  html += '<div class="qr-dos"><div class="card"><div class="fila entre"><h2>Cuándo lo leen</h2><span class="muted chico-t">Hora pico: ' + h(k.pico) + "</span></div>" + qrCalorHTML(k) +
+  an += '<div class="qr-dos"><div class="card"><div class="fila entre"><h2>Cuándo lo leen' + marca + '</h2><span class="muted chico-t">Hora pico: ' + h(k.pico) + "</span></div>" + qrCalorHTML(k) +
     '<p class="muted chico-t">Hora de Mexicali, de 7 de la mañana a 10 de la noche. Entre más intenso el color, más lecturas.' + (k.fuera ? " Fuera de ese horario: " + k.fuera + "." : "") + "</p></div>" +
-    '<div class="card"><h2>Con qué teléfono</h2><div class="qr-disp" role="img" aria-label="Reparto por tipo de teléfono">' + barra + '</div><div class="qr-disp-l">' + lista + "</div>" +
+    '<div class="card"><h2>Con qué teléfono' + marca + '</h2><div class="qr-disp" role="img" aria-label="Reparto por tipo de teléfono">' + barra + '</div><div class="qr-disp-l">' + lista + "</div>" +
     '<p class="muted chico-t">Sólo se distingue la familia del teléfono. No se guarda el modelo ni el navegador.</p></div></div>';
   var us = d.ultimas, filas = "";
   for (i = 0; i < us.length; i++) filas += "<tr><td>" + diaCorto(qrDiaLocal(us[i].leido_en)) + '</td><td class="mono">' + h(horaTxt(us[i].leido_en)) + "</td><td>" + h(QR_FAMILIA.hasOwnProperty(us[i].familia) ? QR_FAMILIA[us[i].familia] : us[i].familia) + "</td><td>" + (us[i].primera ? "Primera" : "Repetida") + "</td></tr>";
-  html += '<div class="qr-dos"><div class="card"><h2>Últimas lecturas</h2><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Hora</th><th>Teléfono</th><th>Ese día</th></tr></thead><tbody>' +
-    (filas || '<tr><td colspan="4" class="vacio">Sin lecturas en este periodo.</td></tr>') + '</tbody></table></div><p class="muted chico-t">Esto es todo lo que se guarda de cada lectura.</p></div>' + qrHistoriaHTML(d) + "</div>";
-  return html + qrDefs();
+  var ultimas = '<div class="card"><h2>' + (prueba ? "Últimas pruebas" : "Últimas lecturas") + marca + '</h2><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Hora</th><th>Teléfono</th><th>Ese día</th></tr></thead><tbody>' +
+    (filas || '<tr><td colspan="4" class="vacio">' + (prueba ? "Todavía no hay pruebas en este periodo." : "Sin lecturas en este periodo.") + "</td></tr>") + '</tbody></table></div><p class="muted chico-t">Esto es todo lo que se guarda de cada lectura.</p></div>';
+  // La historia del codigo es real, no de prueba: en borrador va fuera del marco.
+  if (prueba) return html + '<div class="qr-prueba">' + an + ultimas + "</div>" + qrHistoriaHTML(d) + qrDefs();
+  return html + an + '<div class="qr-dos">' + ultimas + qrHistoriaHTML(d) + "</div>" + qrDefs();
 }
 
 // --- comparar lado a lado -----------------------------------------------------
@@ -3817,7 +3828,7 @@ function qrImprimir(id) {
     "<li>Ponle al lado una frase que diga qué gana quien lo lee" + (m ? ", por ejemplo «" + h(m.frase) + "»" : "") + ".</li>" +
     "<li>Antes de mandar a imprimir todo, imprime uno y léelo desde donde va a estar la gente.</li></ul>" +
     '<div class="fila"><button type="button" ' + act("qrDescargar", c.id, "png") + '>Descargar PNG</button><button type="button" ' + act("qrDescargar", c.id, "svg") + ">Descargar SVG para imprenta</button></div>" +
-    (c.estado === "borrador" ? '<div class="aviso azul chico-t">Mientras esté en borrador, las lecturas son pruebas y no cuentan. Cuando ya esté puesto en su lugar, avisa aquí para empezar a contar desde hoy.</div>' : "") + "</div></div>" +
+    (c.estado === "borrador" ? '<div class="aviso azul chico-t">Mientras esté en borrador, las lecturas son pruebas y no cuentan. Cuando ya esté puesto en su lugar, avisa aquí: la analítica de prueba se borra y empieza a contar desde hoy.</div>' : "") + "</div></div>" +
     '<div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button>" + (c.estado === "borrador" ? '<button type="button" id="acc-ok" class="primario" ' + act("qrColocar", c.id) + ">Ya lo coloqué: empezar a contar</button>" : "") + "</div>";
   ACC = { qr: c.id, imprimir: true };
   abrir(html, true);
@@ -3848,7 +3859,7 @@ function qrDescargar(id, tipo) {
 // se confirma antes, como retirar y volver a colocar (auditoria del 30/nov).
 function qrColocar(id) {
   var c = qrBusca(id);
-  abrirSimple("¿Ya está colocado?", (c ? "<b>" + h(c.nombre) + "</b>. " : "") + "Empieza a contar desde hoy y <b>no se puede regresar a borrador</b>: lo que se lea de aquí en adelante ya son lecturas reales. Confírmalo cuando el código ya esté impreso y puesto en su lugar.", "/qr-estado", { id: id, estado: "activo" }, "Sí, ya está colocado");
+  abrirSimple("¿Ya está colocado?", (c ? "<b>" + h(c.nombre) + "</b>. " : "") + "Empieza a contar desde hoy y <b>no se puede regresar a borrador</b>: lo que se lea de aquí en adelante ya son lecturas reales, y la analítica de prueba se borra. Confírmalo cuando el código ya esté impreso y puesto en su lugar.", "/qr-estado", { id: id, estado: "activo" }, "Sí, ya está colocado");
 }
 function qrRetirar(id) {
   var c = qrBusca(id);
