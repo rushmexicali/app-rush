@@ -3967,9 +3967,9 @@ function nomSubs(v) {
 function nomSub(s) { VISTA.sub = s; render(); }
 function nomSemana(n) { VISTA.lunes = sumarDias(VISTA.lunes, 7 * n); NOM.fresco = false; render(); }
 function nomCabecera(v, d) {
-  var cerrada = d.estado === "cerrada", actual = d.lunes >= d.semana_actual;
+  var cerrada = d.estado === "cerrada", actual = d.lunes >= d.semana_actual, primera = !!d.primera_semana && d.lunes <= d.primera_semana;   // 258: no hay nomina antes
   var s = '<div class="card"><div class="fila entre"><div class="fila">' +
-    '<button type="button" class="chico" ' + act("nomSemana", -1) + ">‹</button>" +
+    '<button type="button" class="chico" ' + act("nomSemana", -1) + (primera ? ' disabled title="Es la primera semana con nómina en el app"' : "") + ">‹</button>" +
     '<div><b style="font-size:17px">Semana del ' + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + '</b><div class="muted chico-t">Se paga el ' + h(fechaLarga(d.dia_de_pago)) + "</div></div>" +
     '<button type="button" class="chico" ' + act("nomSemana", 1) + (actual ? " disabled" : "") + ">›</button>" +
     (cerrada ? '<span class="chip verde">Cerrada</span>' : '<span class="chip ambar">Borrador</span>') + "</div><div class=\"fila\">";
