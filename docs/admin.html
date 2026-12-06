@@ -294,6 +294,25 @@
   .qr-pieza { display:grid; gap:6px; justify-items:center; text-align:center; background:var(--card2); border-radius:12px; padding:14px; }
   .qr-pieza .etq { font-family:Consolas,Menlo,monospace; font-size:13px; background:#fff; color:#000; padding:1px 8px; border-radius:4px; }
   .qr-guia { margin:0; padding-left:18px; display:grid; gap:6px; font-size:14px; }
+  /* Nomina (254). Prefijo nom-: los colores de la tira son de ASISTENCIA, no de estado del panel. */
+  .nom-tira { display:inline-flex; gap:3px; vertical-align:middle; }
+  .nom-d { width:22px; height:22px; border-radius:5px; font-size:11px; font-weight:800; font-style:normal; display:inline-grid; place-items:center; color:#fff; }
+  .nom-ok { background:var(--verde); } .nom-falta { background:var(--rojo); } .nom-desc { background:#6e7681; } .nom-dt { background:var(--morado); } .nom-rev { background:var(--ambar); } .nom-just { background:var(--cian); }
+  .nom-leyenda { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:10px; }
+  .nom-leyenda span { display:flex; gap:5px; align-items:center; } .nom-leyenda .nom-d { width:14px; height:14px; }
+  .nom-h3 { font-size:12px; margin:16px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .nom-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+  .nom-form .campo { margin:0; }
+  .nom-calc { background:var(--card2); border-radius:10px; padding:12px; display:grid; gap:6px; font-size:14px; }
+  .nom-ln { display:flex; justify-content:space-between; gap:10px; font-variant-numeric:tabular-nums; } .nom-ln.menos { color:var(--rojo); }
+  .nom-ln.tot { border-top:1px solid var(--borde); padding-top:8px; font-weight:800; font-size:17px; }
+  .nom-recibos { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+  .nom-recibo-w { display:grid; gap:4px; justify-items:end; } .nom-recibo-w .recibo { width:100%; }
+  .recibo { background:#fff; color:#111; border:1px solid #999; border-radius:6px; padding:14px; font-size:13px; }
+  .recibo h4 { margin:0 0 2px; font-size:15px; } .recibo .sub { color:#555; font-size:12px; margin-bottom:8px; }
+  .recibo .r { display:flex; justify-content:space-between; padding:2px 0; } .recibo .r.g { color:#555; }
+  .recibo .r.t { border-top:1px solid #111; margin-top:6px; padding-top:6px; font-weight:800; font-size:15px; }
+  .recibo .firma { margin-top:34px; border-top:1px solid #111; text-align:center; padding-top:4px; font-size:12px; color:#555; }
 </style>
 
 <div id="acceso">
@@ -469,7 +488,7 @@ function cargarCredenciales() {
 }
 // Que pestañas tiene este usuario, y cual es la primera (donde abre). El
 // orden es el de la barra; abre en Pendientes si la tiene.
-var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"], ["qr", "QR"]];
+var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"], ["qr", "QR"], ["nomina", "Nómina"]];
 function tiene(p) { for (var i = 0; i < PESTANAS.length; i++) if (PESTANAS[i] === p) return true; return false; }
 function primeraPestana() { for (var i = 0; i < TABS_TODAS.length; i++) if (tiene(TABS_TODAS[i][0])) return TABS_TODAS[i][0]; return "bandeja"; }
 // La pestaña a la que pertenece una vista (las vistas interiores cuelgan de su pestaña).
@@ -550,7 +569,7 @@ function render() {
   TOKEN++;
   var t = TOKEN, v = VISTA;
   var V = { bandeja: vBandeja, clientes: vClientes, ficha: vFicha, fusionar: vFundir, agregar: vAgregar, caja: vCaja, supervisores: vSupervisores, comisiones: vComisiones, bitacora: vBitacora, facturacion: vFacturacion,
-            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios, qr: vQR, qrcodigo: vQRCodigo, qrcomparar: vQRComparar };
+            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios, qr: vQR, qrcodigo: vQRCodigo, qrcomparar: vQRComparar, nomina: vNomina };
   V[v.n](v, function (html2) {
     if (t !== TOKEN) return;   // llego tarde: ya se pinto otra vista
     $("#vista").innerHTML = html2;
@@ -3872,6 +3891,441 @@ function qrReactivar(id) {
 // FIN QR (el arnes pruebas/panel-qr.sh corta aqui)
 
 // ---------------------------------------------------------------------
+// NOMINA: la nomina semanal (migracion 254, 5/dic/2026). Sustituye el Excel.
+// ---------------------------------------------------------------------
+// De lunes a domingo; se paga el martes. La pagina NO calcula nada: todo
+// numero viene de nomina_calculo() en la base, y cada captura contesta la
+// semana ya recalculada (r.semana). Jibble es PRELLENADO: lo que dijo va en
+// cada dia (j) y lo que alguien corrigio encima manda (e). Una semana cerrada
+// es una foto: solo lectura hasta que se reabre.
+//
+// Sin Object.assign ni trim ni metodos de arreglo de ES5: el arnes
+// (pruebas/panel-nomina.sh) ejecuta este bloque con el JScript de Windows.
+var NOM = { d: null, fresco: false, lista: null, abierto: null, seq: 0, jibble: {}, leyendo: false };
+var NOM_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+var NOM_LETRA = ["L", "M", "X", "J", "V", "S", "D"];
+var NOM_ESTADOS = [["ok", "Asistió"], ["falta", "Falta"], ["jsg", "Justificada sin goce"], ["jcg", "Justificada con goce"], ["desc", "Descanso"], ["dt", "Descanso trabajado"], ["rev", "Revisar (sin decidir)"]];
+var NOM_CLASE = { ok: "ok", falta: "falta", desc: "desc", dt: "dt", rev: "rev", jsg: "just", jcg: "just" };
+var NOM_SUBS = [["semana", "Semana"], ["recibos", "Recibos"], ["empleados", "Empleados"], ["parametros", "Parámetros"]];
+
+function nomPesos(n) {
+  n = Number(n || 0);
+  var neg = n < 0, s = Math.abs(n).toFixed(2), p = s.split("."), e = p[0], o = "";
+  while (e.length > 3) { o = "," + e.substring(e.length - 3) + o; e = e.substring(0, e.length - 3); }
+  return (neg ? "-$" : "$") + e + o + "." + p[1];
+}
+function nomCero(n) { return Number(n || 0) ? nomPesos(n) : "—"; }
+function nomNum(x) { var n = Number(x); return isNaN(n) ? 0 : n; }
+function nomLunesDe(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); if (!m) return iso;
+  var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12));
+  return sumarDias(iso, -((d.getUTCDay() + 6) % 7));
+}
+function nomDiaMes(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); return m ? (+m[3]) + " " + MESES[+m[2] - 1] : String(iso); }
+function nomPersona(id) {
+  var ps = NOM.d && NOM.d.personas ? NOM.d.personas : [];
+  for (var i = 0; i < ps.length; i++) if (ps[i].id === id) return ps[i];
+  return null;
+}
+function nomCerrada() { return !!(NOM.d && NOM.d.estado === "cerrada"); }
+function nomTipoTxt(t) { return t === "com" ? "Comisionista" : t === "apoyo" ? "Apoyo fijo" : "Empleado base"; }
+function nomParam(k) { return NOM.d && NOM.d.parametros ? nomNum(NOM.d.parametros[k]) : 0; }
+
+// ---- la vista -------------------------------------------------------
+function vNomina(v, pinta) {
+  var k;
+  v.sub = v.sub || "semana";
+  if (!esFecha(v.lunes)) v.lunes = nomLunesDe(sumarDias(hoyLocal(), -7));   // abre en la ultima semana completa
+  var lunes = v.lunes, sub = v.sub, token = TOKEN;
+  if (sub === "empleados" || sub === "parametros") {
+    pinta(nomSubs(v) + cargando());
+    pedirJSON("/nomina-personas").then(function (d) {
+      if (token !== TOKEN) return;
+      if (!d || !d.personas || !d.parametros) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la lista.")); return; }
+      NOM.lista = d;
+      pinta(nomSubs(v) + (sub === "empleados" ? nomEmpleadosHTML(d) : nomParametrosHTML(d)));
+    }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
+    return;
+  }
+  if (NOM.fresco && NOM.d && NOM.d.lunes === lunes) { NOM.fresco = false; pinta(nomVistaHTML(v, NOM.d)); return; }   // recien contestada por una captura
+  NOM.fresco = false;
+  pinta(nomSubs(v) + cargando());
+  pedirJSON("/nomina?lunes=" + lunes).then(function (d) {
+    if (token !== TOKEN || VISTA.lunes !== lunes) return;
+    if (!d || !d.personas || d.lunes !== lunes) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la semana.")); return; }
+    NOM.d = d;
+    k = lunes;
+    if (d.estado !== "cerrada" && !d.jibble_en && !NOM.jibble[k]) { NOM.jibble[k] = true; pinta(nomVistaHTML(v, d)); nomLeerJibble(false); return; }
+    pinta(nomVistaHTML(v, d));
+  }, function (e) { if (token !== TOKEN || VISTA.lunes !== lunes) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
+}
+function nomSubs(v) {
+  var s = '<div class="fila entre"><div><h1>Nómina</h1><div class="muted">De lunes a domingo; se paga el martes. Jibble prellena la asistencia y aquí se corrige.</div></div></div><div class="presets" style="margin:10px 0">';
+  for (var i = 0; i < NOM_SUBS.length; i++) s += '<button type="button" class="' + (v.sub === NOM_SUBS[i][0] ? "on" : "") + '" ' + act("nomSub", NOM_SUBS[i][0]) + ">" + NOM_SUBS[i][1] + "</button>";
+  return s + "</div>";
+}
+function nomSub(s) { VISTA.sub = s; render(); }
+function nomSemana(n) { VISTA.lunes = sumarDias(VISTA.lunes, 7 * n); NOM.fresco = false; render(); }
+function nomCabecera(v, d) {
+  var cerrada = d.estado === "cerrada", actual = d.lunes >= d.semana_actual;
+  var s = '<div class="card"><div class="fila entre"><div class="fila">' +
+    '<button type="button" class="chico" ' + act("nomSemana", -1) + ">‹</button>" +
+    '<div><b style="font-size:17px">Semana del ' + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + '</b><div class="muted chico-t">Se paga el ' + h(fechaLarga(d.dia_de_pago)) + "</div></div>" +
+    '<button type="button" class="chico" ' + act("nomSemana", 1) + (actual ? " disabled" : "") + ">›</button>" +
+    (cerrada ? '<span class="chip verde">Cerrada</span>' : '<span class="chip ambar">Borrador</span>') + "</div><div class=\"fila\">";
+  if (v.sub === "recibos") s += '<button type="button" class="primario" ' + act("nomImprimir", 0) + ">Imprimir todos los recibos</button>";
+  else if (cerrada) s += '<button type="button" ' + act("nomReabrir") + ">Reabrir semana…</button>";
+  else s += '<button type="button" ' + act("nomLeerJibble", true) + (NOM.leyendo ? " disabled" : "") + ">" + (NOM.leyendo ? "Leyendo Jibble…" : "Actualizar desde Jibble") + '</button><button type="button" class="primario" ' + act("nomCerrar") + ">Cerrar semana…</button>";
+  s += "</div></div>" + '<div class="muted chico-t" style="margin-top:6px">' +
+    (cerrada ? "Cerrada por " + h(d.cerrada_por || "") + " el " + h(fmtFecha(d.cerrada_en, true)) + ". Es una foto: no cambia aunque cambien Jibble o los parámetros."
+             : (d.jibble_en ? "Jibble se leyó el " + h(fmtFecha(d.jibble_en, true)) + "." : "Todavía no se lee Jibble para esta semana.")) + "</div></div>";
+  return s;
+}
+function nomVistaHTML(v, d) {
+  return nomSubs(v) + nomCabecera(v, d) + (v.sub === "recibos" ? nomRecibosHTML(d) : nomSemanaHTML(d));
+}
+function nomTira(p) {
+  var s = '<span class="nom-tira">', i, x;
+  if (p.dias) for (i = 0; i < p.dias.length; i++) { x = p.dias[i]; s += '<i class="nom-d nom-' + NOM_CLASE[x.e] + '" title="' + NOM_DIAS[i] + '">' + NOM_LETRA[i] + "</i>"; }
+  else if (p.reg) for (i = 0; i < p.reg.length; i++) s += '<i class="nom-d nom-' + (p.reg[i].pres ? "ok" : "desc") + '" title="' + NOM_DIAS[i] + '">' + NOM_LETRA[i] + "</i>";
+  return s + "</span>";
+}
+function nomPagoHTML(p) {
+  if (p.pago !== "transf") return '<span class="chip">Efectivo</span>';
+  return '<div class="chico-t" style="white-space:nowrap"><span class="chip cian">Transf.</span> ' + nomPesos(p.c.transf) + (p.c.efe > 0 ? '<br><span class="chip">Efectivo</span> ' + nomPesos(p.c.efe) : "") + "</div>";
+}
+function nomTile(v, r, cls) { return '<div class="tile' + (cls ? " " + cls : "") + '"><div class="v">' + v + '</div><div class="r">' + r + "</div></div>"; }
+function nomSemanaHTML(d) {
+  var t = d.totales, ps = d.personas, i, p, c, s, nb = 0, nc = 0, na = 0, fb = "", fc = "", fa = "";
+  s = '<div class="card"><div class="tiles">' + nomTile(nomPesos(t.total), "total a pagar") + nomTile(nomPesos(t.base), "nómina base") + nomTile(nomPesos(t.com), "comisionistas") +
+    (t.apoyo || nomHay(ps, "apoyo") ? nomTile(nomPesos(t.apoyo), "apoyos fijos") : "") + nomTile(nomPesos(t.transf), "por transferencia") + nomTile(nomPesos(t.efe), "en efectivo") +
+    nomTile(nomPesos(t.adel), "adelantos de la semana") +
+    (t.por_revisar ? nomTile(t.por_revisar, "días por revisar: mientras no se decidan, no se pagan", "ojo") : "") +
+    (t.sobre_tope ? nomTile(t.sobre_tope, "con adelanto sobre el tope, sin marcar como caso especial", "ojo") : "") +
+    (t.negativos ? nomTile(t.negativos, "con total negativo: debe más de lo que gana", "mal") : "") + "</div></div>";
+  for (i = 0; i < ps.length; i++) {
+    p = ps[i]; c = p.c;
+    if (p.tipo === "base") {
+      nb++;
+      fb += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + (p.jibble ? "" : " · fuera de Jibble") + "</div></td><td>" + nomTira(p) +
+        (c.rev ? ' <span class="chip ambar">Revisar</span>' : "") + (c.h_saldo > 0 ? ' <span class="chip" title="Horas por reponer">debe ' + c.h_saldo + " h</span>" : "") +
+        (c.hext_jibble > c.hext ? ' <span class="chip cian" title="Jibble registró horas extra que no están aprobadas">Jibble: ' + c.hext_jibble + " h extra</span>" : "") +
+        '</td><td class="num">' + (c.no_pag || "—") + '</td><td class="num">' + Number(c.dias).toFixed(2) + '</td><td class="num">' + (c.hext ? c.hext : "—") + '</td><td class="num">' + nomCero(c.com + c.ventas) +
+        '</td><td class="num">' + nomCero(c.adel) + (c.sobre_tope ? ' <span class="chip ' + (p.cap.especial ? "" : "ambar") + '">' + (p.cap.especial ? "especial" : "tope") + "</span>" : "") +
+        '</td><td class="num">' + nomCero(c.desc) + '</td><td class="num">' + nomCero(c.otros) + '</td><td class="num">' + nomCero(c.ahorro) + (c.retiro ? '<div class="chico-t">retira ' + nomPesos(c.retiro) + "</div>" : "") +
+        '</td><td class="num"><b' + (c.total < 0 ? ' style="color:var(--rojo)"' : "") + ">" + nomPesos(c.total) + "</b></td><td>" + nomPagoHTML(p) + "</td></tr>";
+    } else if (p.tipo === "com") {
+      nc++;
+      fc += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + "</div></td><td>" + nomTira(p) + '</td><td class="num">' + c.dias + '</td><td class="num">' + c.exp +
+        '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num">' + nomPesos(c.comision) + '</td><td class="num">' + nomCero(c.bonos) + '</td><td class="num">' + nomCero(c.compl) +
+        '</td><td class="num">' + nomCero(c.adel) + '</td><td class="num">' + nomCero(c.desc + c.otros + c.ahorro) + '</td><td class="num"><b' + (c.total < 0 ? ' style="color:var(--rojo)"' : "") + ">" + nomPesos(c.total) + "</b></td><td>" + nomPagoHTML(p) + "</td></tr>";
+    } else {
+      na++;
+      fa += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + '</div></td><td class="num">' + nomPesos(c.bruto) + '</td><td class="num">' + nomCero(c.adel) + '</td><td class="num"><b>' + nomPesos(c.total) + "</b></td></tr>";
+    }
+  }
+  if (!ps.length) return s + '<div class="card"><div class="vacio">Todavía no hay nadie en la nómina. Toca <b>Actualizar desde Jibble</b> para traer la plantilla, o da de alta a alguien en <b>Empleados</b>.</div></div>';
+  s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Empleados base</h2><span class="muted chico-t">Toca una fila para corregir la asistencia y capturar</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Empleado</th><th>Asistencia</th><th class="num">Faltas</th><th class="num">Días pagados</th><th class="num">H. extra</th><th class="num">Comisiones</th><th class="num">Adelantos</th><th class="num">Desc. ' + nomParam("desc_pct") + '%</th><th class="num">Otros desc.</th><th class="num">Ahorro</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>' +
+    (fb || '<tr><td colspan="12" class="muted">Nadie de base</td></tr>') + '</tbody><tfoot><tr><td colspan="10"><b>Total base (' + nb + ')</b></td><td class="num"><b>' + nomPesos(t.base) + "</b></td><td></td></tr></tfoot></table></div>" +
+    '<div class="nom-leyenda"><span><i class="nom-d nom-ok"></i>Asistió</span><span><i class="nom-d nom-falta"></i>Falta</span><span><i class="nom-d nom-desc"></i>Descanso</span><span><i class="nom-d nom-dt"></i>Descanso trabajado</span><span><i class="nom-d nom-rev"></i>Revisar</span><span><i class="nom-d nom-just"></i>Justificada</span></div></div>';
+  s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Comisionistas</h2><span class="muted chico-t">Express ' + nomPesos(nomParam("tarifa_express")) + " · Completo " + nomPesos(nomParam("tarifa_completo")) + ' (en pareja, la mitad) · se captura a mano, día por día</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Empleado</th><th>Días que vino</th><th class="num">Días</th><th class="num">Express</th><th class="num">Comp. solo</th><th class="num">Comp. pareja</th><th class="num">Comisión</th><th class="num">Bonos</th><th class="num">Compl. mínimo</th><th class="num">Adelantos</th><th class="num">Descuentos</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>' +
+    (fc || '<tr><td colspan="13" class="muted">Nadie es comisionista. El tipo se cambia en Empleados.</td></tr>') + '</tbody><tfoot><tr><td colspan="11"><b>Total comisionistas (' + nc + ')</b></td><td class="num"><b>' + nomPesos(t.com) + "</b></td><td></td></tr></tfoot></table></div></div>";
+  if (na) s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Apoyos fijos</h2><span class="muted chico-t">No son empleados: monto fijo semanal en efectivo, sin asistencia ni descuentos</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Persona</th><th class="num">Apoyo semanal</th><th class="num">Ya adelantado</th><th class="num">Por entregar</th></tr></thead><tbody>' + fa + "</tbody></table></div></div>";
+  return s;
+}
+function nomHay(ps, tipo) { for (var i = 0; i < ps.length; i++) if (ps[i].tipo === tipo) return true; return false; }
+
+// ---- el detalle de una persona (modal) -----------------------------
+function nomAbrir(id) { NOM.abierto = id; var p = nomPersona(id); if (!p) { toast("Esa persona ya no está en la semana"); return; } abrir(nomDetalleHTML(p), true); }
+function nomDis() { return nomCerrada() ? " disabled" : ""; }
+function nomCampoHTML(p, etiqueta, campo, valor, nota, paso) {
+  return '<div class="campo"><label for="nm-' + campo + '">' + etiqueta + '</label><input id="nm-' + campo + '" type="number" min="0" step="' + (paso || "0.5") + '" value="' + h(valor === null || valor === undefined ? "" : valor) + '" ' +
+    on("change", "nomCampo", p.id, campo) + nomDis() + ">" + (nota ? '<div class="nota">' + nota + "</div>" : "") + "</div>";
+}
+function nomSiNo(p, etiqueta, campo, valor, nota) {
+  return '<div class="campo"><label for="nm-' + campo + '">' + etiqueta + '</label><select id="nm-' + campo + '" ' + on("change", "nomCampo", p.id, campo) + nomDis() + ">" + opcion("true", "Sí", valor ? "true" : "false") + opcion("false", "No", valor ? "true" : "false") + "</select>" + (nota ? '<div class="nota">' + nota + "</div>" : "") + "</div>";
+}
+function nomLn(a, b, menos) { return '<div class="nom-ln' + (menos ? " menos" : "") + '"><span>' + a + "</span><span>" + b + "</span></div>"; }
+function nomAdelantosHTML(p) {
+  var s = '<h3 class="nom-h3">Adelantos · uno por renglón, con día y folio</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th class="num">Monto</th><th>Folio</th><th></th></tr></thead><tbody>', i, a, k, ops;
+  for (i = 0; i < p.adels.length; i++) {
+    a = p.adels[i]; ops = "";
+    for (k = 0; k < 7; k++) ops += opcion(String(k), NOM_DIAS[k], String(a.n));
+    s += '<tr><td><select id="na-d' + a.id + '" ' + on("change", "nomAdel", p.id, a.id, "dia") + nomDis() + ">" + ops + '</select></td><td class="num"><input id="na-m' + a.id + '" type="number" min="1" step="50" style="width:110px" value="' + h(a.monto) + '" ' + on("change", "nomAdel", p.id, a.id, "monto") + nomDis() +
+      '></td><td><input id="na-f' + a.id + '" type="text" style="width:90px" value="' + h(a.folio || "") + '" ' + on("change", "nomAdel", p.id, a.id, "folio") + nomDis() + "></td><td>" + (nomCerrada() ? "" : '<button type="button" class="liso chico" ' + act("nomAdelQuitar", p.id, a.id) + ">Quitar</button>") + "</td></tr>";
+  }
+  if (!p.adels.length) s += '<tr><td colspan="4" class="muted">Sin adelantos esta semana</td></tr>';
+  s += "</tbody></table></div>";
+  if (!nomCerrada()) {
+    ops = "";
+    for (k = 0; k < 7; k++) ops += opcion(String(k), NOM_DIAS[k], "0");
+    s += '<div class="fila" style="margin-top:8px;align-items:flex-end"><div class="campo" style="margin:0"><label for="na-dia">Día</label><select id="na-dia">' + ops + '</select></div><div class="campo" style="margin:0"><label for="na-monto">Monto</label><input id="na-monto" type="number" min="1" step="50" style="width:120px"></div><div class="campo" style="margin:0"><label for="na-folio">Folio</label><input id="na-folio" type="text" style="width:100px"></div><button type="button" ' + act("nomAdelNuevo", p.id) + ">+ Agregar adelanto</button></div>";
+  }
+  return s;
+}
+function nomDetalleHTML(p) {
+  var c = p.c, cap = p.cap || {}, s, i, x, ops, k, d = NOM.d;
+  s = '<div class="fila entre"><div><h2 style="margin:0">' + h(p.nombre) + '</h2><div class="muted chico-t">' + h(p.puesto) + " · " + nomTipoTxt(p.tipo) + " · semana del " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + (nomCerrada() ? " · CERRADA (sólo lectura)" : "") + "</div></div>" +
+    '<div class="fila"><button type="button" ' + act("nomImprimir", p.id) + '>Imprimir recibo</button><button type="button" ' + act("nomCerrarModal") + ">Cerrar</button></div></div>";
+
+  if (p.tipo === "apoyo") {
+    return s + '<div class="grid2" style="margin-top:12px"><div>' + nomAdelantosHTML(p) + '</div><div><h3 class="nom-h3">Cálculo</h3><div class="nom-calc">' + nomLn("Apoyo semanal", nomPesos(c.bruto)) + nomLn("Ya se le adelantó", nomPesos(-c.adel), 1) +
+      '<div class="nom-ln tot"><span>Por entregar</span><span>' + nomPesos(c.total) + '</span></div></div><div class="nota">Pago en efectivo. Lo adelantado se resta tal cual, sin el ' + nomParam("desc_pct") + "%. El monto del apoyo se cambia en Empleados.</div></div></div>";
+  }
+
+  if (p.tipo === "base") {
+    s += '<h3 class="nom-h3">Asistencia · prellenada por Jibble, se corrige aquí' + (p.jibble ? "" : " (no está en Jibble: semana normal, se ajusta a mano)") + '</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th class="num">Horas</th><th class="num">Retardo</th><th class="num">Extra / faltante</th><th>Estado</th><th></th></tr></thead><tbody>';
+    for (i = 0; i < p.dias.length; i++) {
+      x = p.dias[i]; ops = "";
+      for (k = 0; k < NOM_ESTADOS.length; k++) ops += opcion(NOM_ESTADOS[k][0], NOM_ESTADOS[k][1], x.e);
+      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + "</span></td><td>" + (x.ent || "—") + "</td><td>" + (x.sal || (x.ent ? '<span style="color:var(--ambar)">sin salida</span>' : "—")) +
+        '</td><td class="num"><input id="nd-h' + i + '" type="number" min="0" max="24" step="0.5" style="width:76px" value="' + h(x.h) + '" ' + on("change", "nomDia", p.id, x.dia, "horas") + nomDis() + '></td><td class="num">' +
+        (x.ret ? (x.ret > nomParam("tolerancia_min") ? '<span style="color:var(--rojo)">' + x.ret + " min</span>" : x.ret + " min") : "—") + '</td><td class="num">' +
+        (x.extra ? x.extra + " h" : (x.falto ? '<span style="color:var(--ambar)">faltaron ' + x.falto + " h</span>" : "—")) +
+        '</td><td><select id="nd-e' + i + '" ' + on("change", "nomDia", p.id, x.dia, "estado") + nomDis() + ">" + ops + "</select></td><td>" +
+        (x.corregido ? '<span class="chip morado" title="Jibble decía otra cosa">corregido</span>' + (nomCerrada() ? "" : ' <a ' + act("nomDiaRestaurar", p.id, x.dia) + ">deshacer</a>") : "") + "</td></tr>";
+    }
+    s += '</tbody></table></div><div class="nota">«Revisar» = Jibble trae una checada rara (sin salida, muy pocas horas, o la salida la puso sola Jibble a las 20:45). Mientras no se decida, el día no se paga.</div>';
+  } else {
+    s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
+    for (i = 0; i < p.reg.length; i++) {
+      x = p.reg[i];
+      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + '</span></td><td><select id="nr-p' + i + '" ' + on("change", "nomReg", p.id, x.dia, "pres") + nomDis() + ">" + opcion("true", "Sí", x.pres ? "true" : "false") + opcion("false", "No", x.pres ? "true" : "false") + "</select></td>" +
+        '<td class="num"><input id="nr-e' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.exp + '" ' + on("change", "nomReg", p.id, x.dia, "exp") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
+        '<td class="num"><input id="nr-s' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.solo + '" ' + on("change", "nomReg", p.id, x.dia, "solo") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
+        '<td class="num"><input id="nr-r' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.par + '" ' + on("change", "nomReg", p.id, x.dia, "par") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
+        '<td class="num">' + (x.pres ? nomPesos(x.importe) : "—") + "</td></tr>";
+    }
+    s += '</tbody><tfoot><tr><td><b>Semana</b></td><td>' + c.dias + ' días</td><td class="num">' + c.exp + '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num"><b>' + nomPesos(c.comision) + '</b></td></tr></tfoot></table></div><div class="nota">Un día cuenta como trabajado si se presentó, aunque haya hecho 0 vehículos. El completo en pareja se anota a cada uno y paga la mitad.</div>';
+  }
+
+  s += '<div class="grid2" style="margin-top:12px"><div>';
+  if (p.tipo === "base") {
+    s += '<h3 class="nom-h3">Percepciones</h3><div class="form nom-form">' +
+      nomCampoHTML(p, "Horas extra APROBADAS", "hextra", cap.hextra, "Jibble registró " + c.hext_jibble + " h. Sólo se pagan las que se escriban aquí.") +
+      nomCampoHTML(p, "Comisiones y bonos de la semana", "com", cap.com === null || cap.com === undefined ? c.com : cap.com, c.fijo ? "Su monto fijo es " + nomPesos(c.fijo) + ". Vacío = su monto fijo." : "Prelavado, puntualidad, etc.", "0.01") +
+      (/^caj/i.test(p.puesto || "") || cap.ventas ? nomCampoHTML(p, "Comisiones de venta", "ventas", cap.ventas, "Las de la pestaña Comisiones. Se pagan el primer martes del mes; se pueden pagar otra semana. Al pagarlas aquí, márcalas como pagadas allá.", "0.01") : "") + "</div>" +
+      '<h3 class="nom-h3">Horas por reponer</h3><div class="form nom-form">' +
+      nomCampoHTML(p, "Salió temprano y las repone (h)", "h_debe", cap.h_debe, "Se suman a lo que debe; el día se paga completo") +
+      nomCampoHTML(p, "Repuso esta semana (h)", "h_repuso", cap.h_repuso, "Se restan de lo que debe; no se pagan como extra") +
+      nomCampoHTML(p, "Descontar del saldo (h)", "h_desc", cap.h_desc, "Si ya no las va a reponer: hora sencilla, " + nomPesos(c.hora_sencilla)) + "</div>" +
+      '<div class="nota">Debía <b>' + c.h_previo + " h</b> · al cerrar esta semana debe <b>" + c.h_saldo + " h</b></div>";
+  } else {
+    s += '<h3 class="nom-h3">Bonos · los decide quien hace la nómina</h3><div class="form nom-form">' +
+      nomSiNo(p, "Puntualidad (" + nomPesos(nomParam("bono_puntualidad")) + ")", "punt", cap.punt) + nomSiNo(p, "Asistencia (" + nomPesos(nomParam("bono_asistencia")) + ")", "asis", cap.asis) + "</div>";
+  }
+  s += nomAdelantosHTML(p) + '<h3 class="nom-h3">Deducciones</h3><div class="form nom-form">' +
+    '<div class="campo"><label>Adelantos de la semana</label><input type="text" disabled value="' + nomPesos(c.adel) + '"><div class="nota">' + (c.sobre_tope ? '<span style="color:var(--ambar)">Pasa del tope de ' + nomPesos(nomParam("tope_adelanto")) + "</span>" : "Tope semanal " + nomPesos(nomParam("tope_adelanto"))) + "</div></div>" +
+    (c.sobre_tope ? nomSiNo(p, "¿Caso especial autorizado?", "especial", cap.especial, "Sólo quita el aviso; el descuento no cambia") : "") +
+    nomCampoHTML(p, "Descuento sobre adelantos", "desc_fijo", cap.desc_fijo === null || cap.desc_fijo === undefined ? "" : cap.desc_fijo, "Vacío = " + nomParam("desc_pct") + "% automático (" + nomPesos(Math.round(c.adel * nomParam("desc_pct")) / 100) + "). Escribe un monto sólo si esta semana es distinto.", "0.01") +
+    nomCampoHTML(p, "Otros descuentos", "otros", cap.otros, "Abono a préstamo, daños, etc.", "0.01") + "</div>" +
+    '<h3 class="nom-h3">Ahorro</h3><div class="form nom-form">' + nomCampoHTML(p, "Ahorro de esta semana", "ahorro", cap.ahorro, "Saldo con el que llega: " + nomPesos(c.ahorro_previo), "0.01") +
+    nomSiNo(p, "¿Cobra su ahorro esta semana?", "retira", cap.retira, c.ahorro_previo ? "Se le pagan " + nomPesos(c.ahorro_previo) + " + " + nomParam("ahorro_pct") + "%" : "No tiene saldo") + "</div></div>";
+
+  s += '<div><h3 class="nom-h3">Cálculo</h3><div class="nom-calc">';
+  if (p.tipo === "base") {
+    s += nomLn("Días pagados: (6 − " + c.no_pag + ") × 7/6" + (c.dt ? " + " + c.dt + " descanso trab." : ""), Number(c.dias).toFixed(2)) + nomLn("Sueldo: " + Number(c.dias).toFixed(2) + " × " + nomPesos(c.sueldo_dia), nomPesos(c.sueldo)) +
+      nomLn("Horas extra: " + c.hext + " × " + nomPesos(c.v_hora), nomPesos(c.extra)) + nomLn("Comisiones y bonos", nomPesos(c.com)) + (c.ventas ? nomLn("Comisiones de venta", nomPesos(c.ventas)) : "") +
+      (c.h_desc_monto ? nomLn("Horas descontadas", nomPesos(-c.h_desc_monto), 1) : "");
+  } else {
+    s += nomLn("Días trabajados", c.dias) + nomLn("Express: " + c.exp + " × " + nomPesos(nomParam("tarifa_express")), nomPesos(c.exp * nomParam("tarifa_express"))) +
+      nomLn("Completo solo: " + c.solo + " × " + nomPesos(nomParam("tarifa_completo")), nomPesos(c.solo * nomParam("tarifa_completo"))) +
+      nomLn("Completo en pareja: " + c.par + " × " + nomPesos(nomParam("tarifa_completo") / 2), nomPesos(c.par * nomParam("tarifa_completo") / 2)) + nomLn("Bonos", nomPesos(c.bonos)) +
+      (c.compl ? nomLn("Complemento a salario mínimo", nomPesos(c.compl)) : "");
+  }
+  s += (c.retiro ? nomLn("Retiro de ahorro (+" + nomParam("ahorro_pct") + "%)", nomPesos(c.retiro)) : "") + nomLn("Adelantos", nomPesos(-c.adel), 1) + nomLn("Descuento" + (c.desc_a_mano ? " (a mano)" : " " + nomParam("desc_pct") + "%"), nomPesos(-c.desc), 1) +
+    nomLn("Otros descuentos", nomPesos(-c.otros), 1) + nomLn("Ahorro", nomPesos(-c.ahorro), 1) + '<div class="nom-ln tot"><span>Total a pagar</span><span>' + nomPesos(c.total) + "</span></div></div>";
+  if (p.pago === "transf") s += '<div class="nom-calc" style="margin-top:8px">' + nomLn("Por transferencia" + (p.banco ? " · " + h(p.banco) : ""), nomPesos(c.transf)) + nomLn("En efectivo, como bono", nomPesos(c.efe)) + '</div><div class="nota">La transferencia nunca pasa de ' + nomPesos(nomParam("tope_transferencia")) + " ni del neto.</div>";
+  else s += '<div class="nota">Pago en efectivo.</div>';
+  if (p.tipo === "com" && c.bajo_minimo > 0) s += '<div class="nota" style="color:var(--ambar)">Referencia: el mínimo legal de ' + c.dias + " día(s) es " + nomPesos(c.minimo) + "; comisión + bonos quedan " + nomPesos(c.bajo_minimo) + " abajo. El complemento está " + (nomParam("complemento") === 1 ? "encendido" : "apagado") + " en Parámetros.</div>";
+  return s + "</div></div>";
+}
+function nomCerrarModal() { NOM.abierto = null; cerrar(); }
+
+// ---- guardar: cada captura contesta la semana recalculada ----------
+function nomFoco() { try { return document.activeElement && document.activeElement.id ? document.activeElement.id : ""; } catch (e) { return ""; } }
+function nomRepintar(foco) {
+  var p = NOM.abierto === null ? null : nomPersona(NOM.abierto), el;
+  if (p && !$("#modal-fondo").hidden) {
+    abrir(nomDetalleHTML(p), true);
+    if (foco) { el = document.getElementById(foco); if (el && !el.disabled) { try { el.focus(); if (el.select) el.select(); } catch (e) {} } }
+  }
+}
+function nomGuardar(cuerpo, alTerminar) {
+  var mi = ++NOM.seq, lunes = VISTA.lunes, foco;
+  cuerpo.lunes = lunes;
+  accion("/nomina-guardar", cuerpo).then(function (r) {
+    if (VISTA.n !== "nomina" || VISTA.lunes !== lunes) return;
+    foco = nomFoco();
+    if (!r.ok) { toast(r.error || "No se pudo guardar"); if (mi === NOM.seq) nomRepintar(foco); return; }
+    if (mi !== NOM.seq) return;                       // ya viene otra respuesta mas nueva en camino
+    if (r.semana && r.semana.personas) { NOM.d = r.semana; NOM.fresco = true; render(); nomRepintar(foco); if (alTerminar) alTerminar(); }
+    else { NOM.fresco = false; render(); }
+  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); if (mi === NOM.seq) nomRepintar(""); });
+}
+function nomCampo(id, campo, valor) { nomGuardar({ que: "captura", persona: id, campo: campo, valor: valor }); }
+function nomDia(id, dia, que, valor) {
+  var c = { que: "dia", persona: id, dia: dia };
+  if (que === "estado") c.estado = valor; else { if (valor === "" || isNaN(Number(valor))) { toast("Escribe las horas del día"); nomRepintar(""); return; } c.horas = Number(valor); }
+  nomGuardar(c);
+}
+function nomDiaRestaurar(id, dia) { nomGuardar({ que: "dia", persona: id, dia: dia, restaurar: true }); }
+function nomReg(id, dia, campo, valor) {
+  var p = nomPersona(id), x = null, i;
+  if (p && p.reg) for (i = 0; i < p.reg.length; i++) if (p.reg[i].dia === dia) x = p.reg[i];
+  if (!x) return;
+  var c = { que: "registro", persona: id, dia: dia, presento: x.pres, express: x.exp, solo: x.solo, pareja: x.par };
+  if (campo === "pres") c.presento = valor === "true";
+  else { var n = Math.floor(Number(valor)); if (isNaN(n) || n < 0) { toast("Escribe un número de vehículos"); nomRepintar(""); return; } if (campo === "exp") c.express = n; else if (campo === "solo") c.solo = n; else c.pareja = n; }
+  nomGuardar(c);
+}
+function nomAdel(id, adelId, campo, valor) {
+  var p = nomPersona(id), a = null, i;
+  if (p) for (i = 0; i < p.adels.length; i++) if (p.adels[i].id === adelId) a = p.adels[i];
+  if (!a) return;
+  var c = { que: "adelanto", id: adelId, persona: id, dia: a.dia, monto: Number(a.monto), folio: a.folio || "" };
+  if (campo === "dia") c.dia = sumarDias(VISTA.lunes, Number(valor)); else if (campo === "monto") c.monto = Number(valor); else c.folio = valor;
+  if (!(c.monto > 0)) { toast("El adelanto necesita un monto mayor que cero"); nomRepintar(""); return; }
+  nomGuardar(c);
+}
+function nomAdelNuevo(id) {
+  var d = $("#na-dia"), m = $("#na-monto"), f = $("#na-folio"), monto = m ? Number(m.value) : 0;
+  if (!(monto > 0)) { toast("Escribe el monto del adelanto"); return; }
+  nomGuardar({ que: "adelanto", id: null, persona: id, dia: sumarDias(VISTA.lunes, Number(d ? d.value : 0)), monto: monto, folio: f ? f.value : "" });
+}
+function nomAdelQuitar(id, adelId) { nomGuardar({ que: "adelanto", id: adelId, quitar: true }); }
+
+// ---- Jibble, cerrar y reabrir --------------------------------------
+function nomLeerJibble(aMano) {
+  var lunes = VISTA.lunes;
+  if (NOM.leyendo) return;
+  NOM.leyendo = true; if (aMano) { NOM.fresco = true; render(); }
+  accion("/nomina-jibble", { lunes: lunes }).then(function (r) {
+    NOM.leyendo = false;
+    if (VISTA.n !== "nomina" || VISTA.lunes !== lunes) return;
+    if (!r.ok) { toast("Jibble: " + (r.error || "no se pudo leer") + ". La nómina se puede capturar a mano."); NOM.fresco = true; render(); return; }
+    if (r.semana && r.semana.personas) { NOM.d = r.semana; NOM.fresco = true; }
+    if (aMano) toast("Jibble leído" + (r.nuevos ? ": " + pl(r.nuevos, "persona nueva", "personas nuevas") : ""));
+    render(); nomRepintar("");
+  }, function (e) { NOM.leyendo = false; if (e && e.message === "codigo") return; toast("No se pudo leer Jibble: " + (e && e.message ? e.message : "sin conexión")); if (VISTA.n === "nomina") { NOM.fresco = true; render(); } });
+}
+function nomCerrar() {
+  var d = NOM.d; if (!d) return;
+  var t = d.totales, av = "";
+  if (t.por_revisar) av += " Hay <b>" + pl(t.por_revisar, "día por revisar", "días por revisar") + "</b>: si cierras así, esos días NO se pagan.";
+  if (t.sobre_tope) av += " Hay " + pl(t.sobre_tope, "adelanto", "adelantos") + " sobre el tope sin marcar como caso especial.";
+  if (t.negativos) av += " Hay " + pl(t.negativos, "persona con total negativo", "personas con total negativo") + ".";
+  abrirSimple("¿Cerrar la semana?", "Semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b>: " + pl(d.personas.length, "persona", "personas") + ", <b>" + nomPesos(t.total) + "</b> (" + nomPesos(t.transf) + " por transferencia y " + nomPesos(t.efe) + " en efectivo)." + av +
+    " El cálculo queda congelado y los saldos de ahorro y de horas pasan a la semana siguiente. Se puede reabrir. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes }, "Sí, cerrar la semana");
+}
+function nomReabrir() {
+  var d = NOM.d; if (!d) return;
+  abrirSimple("¿Reabrir la semana?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> vuelve a borrador y se recalcula con los datos de hoy. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, reabrir: true }, "Sí, reabrir");
+}
+
+// ---- recibos --------------------------------------------------------
+function nomReciboHTML(p, d) {
+  var c = p.c, r = function (a, b) { return '<div class="r"><span>' + a + "</span><span>" + b + "</span></div>"; };
+  var s = '<div class="recibo"><h4>' + h(p.nombre) + '</h4><div class="sub">RUSH Car Wash · ' + h(p.puesto) + " · " + nomTipoTxt(p.tipo) + "<br>Semana del " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + " · pago: " + h(fechaLarga(d.dia_de_pago)) + "</div>";
+  if (p.tipo === "apoyo") s += r("Apoyo semanal", nomPesos(c.bruto));
+  else if (p.tipo === "base") s += r("Días pagados", Number(c.dias).toFixed(2)) + r("Sueldo", nomPesos(c.sueldo)) + (c.hext ? r("Horas extra (" + c.hext + ")", nomPesos(c.extra)) : "") + (c.com ? r("Comisiones y bonos", nomPesos(c.com)) : "") +
+    (c.ventas ? r("Comisiones de venta", nomPesos(c.ventas)) : "") + (c.h_desc_monto ? r("Horas descontadas", nomPesos(-c.h_desc_monto)) : "");
+  else s += r("Días trabajados", c.dias) + r("Express (" + c.exp + ")", nomPesos(c.exp * nomNum(d.parametros.tarifa_express))) + r("Completo (" + c.solo + ")", nomPesos(c.solo * nomNum(d.parametros.tarifa_completo))) +
+    r("Completo en pareja (" + c.par + ")", nomPesos(c.par * nomNum(d.parametros.tarifa_completo) / 2)) + (c.bonos ? r("Bonos", nomPesos(c.bonos)) : "") + (c.compl ? r("Complemento salario mínimo", nomPesos(c.compl)) : "");
+  s += (c.retiro ? r("Retiro de ahorro", nomPesos(c.retiro)) : "") + (c.adel ? r("Adelantos", nomPesos(-c.adel)) : "") + (c.desc ? r("Descuento sobre adelantos", nomPesos(-c.desc)) : "") + (c.otros ? r("Otros descuentos", nomPesos(-c.otros)) : "") + (c.ahorro ? r("Ahorro", nomPesos(-c.ahorro)) : "") +
+    '<div class="r t"><span>Total</span><span>' + nomPesos(c.total) + "</span></div>" + (p.pago === "transf" ? r("Por transferencia", nomPesos(c.transf)) + r("En efectivo", nomPesos(c.efe)) : "") +
+    (c.ahorro_saldo ? '<div class="r g"><span>Ahorro acumulado</span><span>' + nomPesos(c.ahorro_saldo) + "</span></div>" : "") + (c.h_saldo ? '<div class="r g"><span>Horas por reponer</span><span>' + c.h_saldo + " h</span></div>" : "") +
+    '<div class="firma">Recibí de conformidad</div></div>';
+  return s;
+}
+function nomRecibosHTML(d) {
+  var s = '<div class="nom-recibos">', i;
+  if (!d.personas.length) return '<div class="card"><div class="vacio">No hay nadie en la nómina de esta semana.</div></div>';
+  for (i = 0; i < d.personas.length; i++) s += '<div class="nom-recibo-w">' + nomReciboHTML(d.personas[i], d) + '<button type="button" class="liso chico" ' + act("nomImprimir", d.personas[i].id) + ">Imprimir sólo éste</button></div>";
+  return s + "</div>";
+}
+var NOM_CSS_RECIBO = "body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:16px;color:#111}.hoja{display:grid;grid-template-columns:1fr 1fr;gap:10px}.recibo{border:1px solid #999;border-radius:6px;padding:12px;font-size:13px;break-inside:avoid;page-break-inside:avoid}" +
+  ".recibo h4{margin:0 0 2px;font-size:15px}.recibo .sub{color:#555;font-size:12px;margin-bottom:8px}.recibo .r{display:flex;justify-content:space-between;padding:2px 0}.recibo .r.t{border-top:1px solid #111;margin-top:6px;padding-top:6px;font-weight:800;font-size:15px}" +
+  ".recibo .r.g{color:#555}.recibo .firma{margin-top:36px;border-top:1px solid #111;text-align:center;padding-top:4px;font-size:12px;color:#555}@media print{body{margin:6mm}}";
+function nomImprimir(id) {
+  var d = NOM.d, s = "", i, w; if (!d) return;
+  for (i = 0; i < d.personas.length; i++) if (!id || d.personas[i].id === id) s += nomReciboHTML(d.personas[i], d);
+  if (!s) { toast("No hay recibos que imprimir"); return; }
+  w = window.open("", "_blank");
+  if (!w) { toast("El navegador bloqueó la ventana de impresión: permite las ventanas emergentes de esta página"); return; }
+  w.document.write("<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Recibos de nómina · " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</title><style>" + NOM_CSS_RECIBO + "</style></head><body><div class=\"hoja\">" + s + "</div></body></html>");
+  w.document.close(); w.focus();
+  setTimeout(function () { try { w.print(); } catch (e) {} }, 300);
+}
+
+// ---- empleados y parametros ----------------------------------------
+function nomEmpleadosHTML(l) {
+  var s, i, p, f = "";
+  for (i = 0; i < l.personas.length; i++) {
+    p = l.personas[i];
+    f += '<tr class="' + (p.en_nomina ? "" : "apagada") + '"><td><b>' + h(p.nombre) + '</b><div class="chico-t">' +
+      (p.jibble ? '<span class="chip">Jibble</span>' + (p.jibble_activo ? "" : ' <span class="chip ambar">ya no está en Jibble</span>') : '<span class="chip ambar">Manual</span>') + "</div></td>" +
+      '<td><input type="text" style="width:120px" value="' + h(p.puesto) + '" ' + on("change", "nomPer", p.id, "puesto") + "></td>" +
+      "<td><select " + on("change", "nomPer", p.id, "tipo") + ">" + opcion("base", "Base", p.tipo) + opcion("com", "Comisionista", p.tipo) + opcion("apoyo", "Apoyo fijo (no es empleado)", p.tipo) + "</select></td>" +
+      '<td class="num">' + (p.tipo === "base" ? '<input type="number" min="0" step="50" style="width:110px" placeholder="sin tope" value="' + h(p.llega_hasta === null || p.llega_hasta === undefined ? "" : p.llega_hasta) + '" ' + on("change", "nomPer", p.id, "llega_hasta") + '><div class="muted chico-t">' + (p.fijo ? "fijo " + nomPesos(p.fijo) : "") + "</div>"
+        : p.tipo === "apoyo" ? '<input type="number" min="0" step="50" style="width:110px" value="' + h(p.apoyo) + '" ' + on("change", "nomPer", p.id, "apoyo") + '><div class="muted chico-t">apoyo semanal</div>' : '<span class="muted">por vehículo</span>') + "</td>" +
+      "<td>" + (p.tipo === "apoyo" ? '<span class="muted">Efectivo</span>' : "<select " + on("change", "nomPer", p.id, "pago") + ">" + opcion("efectivo", "Efectivo", p.pago) + opcion("transf", "Transferencia hasta el tope + efectivo", p.pago) + "</select>" +
+        (p.pago === "transf" ? '<input type="text" style="width:150px;margin-top:4px" placeholder="banco" value="' + h(p.banco) + '" ' + on("change", "nomPer", p.id, "banco") + ">" : "")) + "</td>" +
+      '<td class="num">' + (p.tipo === "apoyo" ? "—" : nomPesos(p.ahorro) + '<div class="chico-t muted">inicial <input type="number" min="0" step="50" style="width:90px" value="' + h(p.ahorro_inicial) + '" ' + on("change", "nomPer", p.id, "ahorro_inicial") + "></div>") + '</td><td class="num">' + (p.tipo === "base" ? p.horas + ' h<div class="chico-t muted">inicial <input type="number" min="0" step="0.5" style="width:70px" value="' + h(p.horas_inicial) + '" ' + on("change", "nomPer", p.id, "horas_inicial") + "></div>" : "—") + "</td>" +
+      "<td><select " + on("change", "nomPer", p.id, "en_nomina") + ">" + opcion("true", "Sí", p.en_nomina ? "true" : "false") + opcion("false", "No", p.en_nomina ? "true" : "false") + "</select></td></tr>";
+  }
+  s = '<div class="card"><div class="fila entre"><h2 style="margin:0">Empleados</h2><button type="button" ' + act("nomPerNueva") + '>+ Agregar a alguien que no está en Jibble</button></div>' +
+    '<div class="muted chico-t" style="margin-top:6px">La lista llega de Jibble con el nombre completo cada vez que se lee una semana. Aquí se decide quién es <b>base</b> y quién <b>comisionista</b>, cómo cobra y si entra a la nómina.</div>' +
+    '<div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Persona</th><th>Puesto</th><th>Tipo</th><th class="num">Llega hasta (semanal)</th><th>Forma de pago</th><th class="num">Ahorro</th><th class="num">Horas por reponer</th><th>En nómina</th></tr></thead><tbody>' +
+    (f || '<tr><td colspan="8" class="muted">Todavía no hay nadie. Abre una semana y toca «Actualizar desde Jibble».</td></tr>') + "</tbody></table></div>" +
+    '<div class="nota">«Llega hasta»: sueldo semanal garantizado con semana completa; lo que pase de 7 días de salario mínimo (' + nomPesos(l.minimo_semanal) + ") es su monto fijo. «Transferencia»: se le deposita como máximo el tope (en Parámetros) y nunca más que su neto; el resto va en efectivo. «Inicial»: el ahorro o las horas por reponer que la persona ya traía antes de la primera semana que se cierre aquí. Los cambios aplican a las semanas en borrador; una semana cerrada no cambia.</div></div>";
+  return s;
+}
+function nomPer(id, campo, valor) {
+  var datos = {};
+  if (campo === "llega_hasta" || campo === "apoyo" || campo === "ahorro_inicial" || campo === "horas_inicial") { if (valor !== "" && (isNaN(Number(valor)) || Number(valor) < 0)) { toast("Escribe un monto"); render(); return; } datos[campo] = valor === "" ? null : Number(valor); }
+  else if (campo === "en_nomina") datos[campo] = valor === "true";
+  else datos[campo] = valor;
+  accion("/nomina-persona", { id: id, datos: datos }).then(function (r) {
+    if (!r.ok) toast(r.error || "No se pudo guardar"); else toast("Guardado");
+    NOM.fresco = false; if (VISTA.n === "nomina") render();
+  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+}
+function nomPerNueva() {
+  abrir('<h2>Agregar a alguien que no está en Jibble</h2><p class="muted">Por ejemplo el gerente, la asistente, o un apoyo fijo. Su semana sale normal (lunes a sábado) y se ajusta a mano.</p><div class="form">' +
+    '<div class="campo"><label for="np-nombre">Nombre completo</label><input id="np-nombre" type="text"></div><div class="campo"><label for="np-puesto">Puesto</label><input id="np-puesto" type="text"></div>' +
+    '<div class="campo"><label for="np-tipo">Tipo</label><select id="np-tipo">' + opcion("base", "Base", "base") + opcion("com", "Comisionista", "base") + opcion("apoyo", "Apoyo fijo (no es empleado)", "base") + "</select></div></div>" +
+    '<div id="np-prev"></div><div class="pie"><button type="button" ' + act("cerrar") + '>Cancelar</button><button type="button" class="primario" id="np-ok" ' + act("nomPerGuardar") + ">Agregar</button></div>");
+}
+function nomPerGuardar() {
+  var n = $("#np-nombre"), pu = $("#np-puesto"), t = $("#np-tipo"), ok = $("#np-ok"), nombre = n ? recortar(n.value) : "";
+  if (!nombre) { toast("Falta el nombre"); return; }
+  if (ok) ok.disabled = true;
+  accion("/nomina-persona", { id: null, datos: { nombre: nombre, puesto: pu ? recortar(pu.value) : "", tipo: t ? t.value : "base" } }).then(function (r) {
+    if (!r.ok) { if ($("#np-prev")) $("#np-prev").innerHTML = pintarPrevia(r); if (ok) ok.disabled = false; return; }
+    toast("Agregado"); cerrar(); NOM.fresco = false; if (VISTA.n === "nomina") render();
+  }, function (e) { if (e && e.message === "codigo") return; if ($("#np-prev")) $("#np-prev").innerHTML = errorHTML(e); if (ok) ok.disabled = false; });
+}
+function nomParametrosHTML(l) {
+  var s = '<div class="card"><h2 style="margin:0">Parámetros</h2><div class="muted chico-t" style="margin-top:6px">Aplican a las semanas en borrador. Una semana cerrada conserva los valores con los que se cerró. Cada cambio queda en la bitácora.</div><div class="form" style="max-width:560px;margin-top:10px">', i, p;
+  for (i = 0; i < l.parametros.length; i++) {
+    p = l.parametros[i];
+    s += '<div class="campo"><label for="npar-' + h(p.clave) + '">' + h(p.etiqueta) + "</label>" +
+      (p.clave === "complemento" ? '<select id="npar-' + h(p.clave) + '" ' + on("change", "nomPar", p.clave) + ">" + opcion("0", "No (como se paga hoy)", String(Number(p.valor))) + opcion("1", "Sí: si comisión + bonos no llegan al mínimo, se paga la diferencia", String(Number(p.valor))) + "</select>"
+        : '<input id="npar-' + h(p.clave) + '" type="number" min="0" step="0.01" value="' + h(p.valor) + '" ' + on("change", "nomPar", p.clave) + ">") + "</div>";
+  }
+  return s + "</div></div>";
+}
+function nomPar(clave, valor) {
+  if (valor === "" || isNaN(Number(valor))) { toast("Escribe un número"); render(); return; }
+  accion("/nomina-parametro", { clave: clave, valor: Number(valor) }).then(function (r) {
+    if (!r.ok) toast(r.error || "No se pudo guardar"); else toast(r.sin_cambio ? "Sin cambio" : "Guardado: las semanas en borrador se recalculan");
+    NOM.fresco = false; if (VISTA.n === "nomina") render();
+  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+}
+// FIN NOMINA (el arnes pruebas/panel-nomina.sh corta aqui)
+
+// ---------------------------------------------------------------------
 // DESPACHO DE ACCIONES Y ARRANQUE
 // ---------------------------------------------------------------------
 var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAccion: confirmarAccion, confirmarSimple: confirmarSimple, previaRetrasada: previaRetrasada,
@@ -3900,7 +4354,11 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   facVerTicket: facVerTicket, facIrCliente: facIrCliente,
   // Codigos QR (250)
   qrNuevo: qrNuevo, qrPreset: qrPreset, qrMedio: qrMedio, qrBuscar: qrBuscar, qrFiltroEstado: qrFiltroEstado, qrOrden: qrOrden, qrAbrir: qrAbrir, qrSel: qrSel, qrLimpiarSel: qrLimpiarSel, qrComparar: qrComparar,
-  qrImprimir: qrImprimir, qrEditar: qrEditar, qrRetirar: qrRetirar, qrReactivar: qrReactivar, qrMedioSel: qrMedioSel, qrDestinoSel: qrDestinoSel, qrGuardar: qrGuardar, qrDescargar: qrDescargar, qrColocar: qrColocar };
+  qrImprimir: qrImprimir, qrEditar: qrEditar, qrRetirar: qrRetirar, qrReactivar: qrReactivar, qrMedioSel: qrMedioSel, qrDestinoSel: qrDestinoSel, qrGuardar: qrGuardar, qrDescargar: qrDescargar, qrColocar: qrColocar,
+  // Nomina semanal (254)
+  nomSub: nomSub, nomSemana: nomSemana, nomAbrir: nomAbrir, nomCerrarModal: nomCerrarModal, nomCampo: nomCampo, nomDia: nomDia, nomDiaRestaurar: nomDiaRestaurar,
+  nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir,
+  nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar };
 function despachar(e, tipoEvento) {
   var el = e.target.closest("[data-act]"); if (!el) return;
   var esperado = el.getAttribute("data-on") || "click"; if (esperado !== tipoEvento) return;
