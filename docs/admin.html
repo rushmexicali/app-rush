@@ -3941,12 +3941,17 @@ function vNomina(v, pinta) {
   if (!esFecha(v.lunes)) v.lunes = nomLunesDe(sumarDias(hoyLocal(), -7));   // abre en la ultima semana completa
   var lunes = v.lunes, sub = v.sub, token = TOKEN;
   if (sub === "empleados" || sub === "parametros") {
-    pinta(nomSubs(v) + cargando());
+    // Con la lista ya en pantalla no se pinta "cargando": se deja lo que hay y al
+    // llegar la nueva se repone lo que se este tecleando (P2).
+    if (!(NOM.lista && document.getElementById("nom-lista-" + sub))) pinta(nomSubs(v) + cargando());
     pedirJSON("/nomina-personas").then(function (d) {
+      var t;
       if (token !== TOKEN) return;
       if (!d || !d.personas || !d.parametros) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la lista.")); return; }
       NOM.lista = d;
+      t = nomTecleando();
       pinta(nomSubs(v) + (sub === "empleados" ? nomEmpleadosHTML(d) : nomParametrosHTML(d)));
+      nomReponer(t, false);
     }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
     return;
   }
@@ -3958,8 +3963,9 @@ function vNomina(v, pinta) {
     if (!d || !d.personas || d.lunes !== lunes) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la semana.")); return; }
     NOM.d = d;
     k = lunes;
-    if (d.estado !== "cerrada" && !d.jibble_en && !NOM.jibble[k]) { NOM.jibble[k] = true; pinta(nomVistaHTML(v, d)); nomLeerJibble(false); return; }
+    if (d.estado !== "cerrada" && !d.jibble_en && !NOM.jibble[k] && !NOM.leyendo) { NOM.jibble[k] = true; pinta(nomVistaHTML(v, d)); nomLeerJibble(false); return; }
     pinta(nomVistaHTML(v, d));
+    nomRepintar(false);
   }, function (e) { if (token !== TOKEN || VISTA.lunes !== lunes) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
 }
 function nomSubs(v) {
@@ -4015,7 +4021,7 @@ function nomSemanaHTML(d) {
     p = ps[i]; c = p.c;
     if (p.tipo === "base") {
       nb++;
-      fb += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + (p.jibble ? "" : " · fuera de Jibble") + "</div></td><td>" + nomTira(p) +
+      fb += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + (p.jibble ? "" : " · fuera de Jibble") + (p.jibble && p.jibble_activo === false ? ' <span class="chip ambar" title="Ya no está en Jibble: su asistencia de esta semana se quedó en lo último que se leyó. Revisa sus días.">ya no está en Jibble</span>' : "") + "</div></td><td>" + nomTira(p) +
         (c.rev ? ' <span class="chip ambar">Revisar</span>' : "") + (c.h_saldo > 0 ? ' <span class="chip" title="Horas por reponer">debe ' + c.h_saldo + " h</span>" : "") +
         (c.hext_jibble > c.hext ? ' <span class="chip cian" title="Jibble registró horas extra que no están aprobadas">Jibble: ' + c.hext_jibble + " h extra</span>" : "") +
         '</td><td class="num">' + (c.no_pag || "—") + '</td><td class="num">' + Number(c.dias).toFixed(2) + '</td><td class="num">' + (c.hext ? c.hext : "—") + '</td><td class="num">' + nomCero(c.com + c.ventas) +
@@ -4088,7 +4094,7 @@ function nomAdelantosHTML(p) {
 }
 function nomDetalleHTML(p) {
   var c = p.c, cap = p.cap || {}, s, i, x, ops, k, d = NOM.d;
-  s = '<div class="fila entre"><div><h2 style="margin:0">' + h(p.nombre) + '</h2><div class="muted chico-t">' + h(p.puesto) + " · " + nomTipoTxt(p.tipo) + " · semana del " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + (nomCerrada() ? " · CERRADA (sólo lectura)" : "") + "</div></div>" +
+  s = '<div class="fila entre" id="nom-det"><div><h2 style="margin:0">' + h(p.nombre) + '</h2><div class="muted chico-t">' + h(p.puesto) + " · " + nomTipoTxt(p.tipo) + " · semana del " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + (nomCerrada() ? " · CERRADA (sólo lectura)" : "") + "</div></div>" +
     '<div class="fila"><button type="button" ' + act("nomImprimir", p.id) + '>Imprimir recibo</button><button type="button" ' + act("nomCerrarModal") + ">Cerrar</button></div></div>";
 
   if (p.tipo === "apoyo") {
@@ -4166,25 +4172,80 @@ function nomDetalleHTML(p) {
 function nomCerrarModal() { NOM.abierto = null; cerrar(); }
 
 // ---- guardar: cada captura contesta la semana recalculada ----------
-function nomFoco() { try { return document.activeElement && document.activeElement.id ? document.activeElement.id : ""; } catch (e) { return ""; } }
-function nomRepintar(foco) {
-  var p = NOM.abierto === null ? null : nomPersona(NOM.abierto), el;
-  if (p && !$("#modal-fondo").hidden) {
-    abrir(nomDetalleHTML(p), true);
-    if (foco) { el = document.getElementById(foco); if (el && !el.disabled) { try { el.focus(); if (el.select) el.select(); } catch (e) {} } }
+// Repintar SIN perder lo que se esta tecleando (auditoria del 5/dic/2026, P2).
+// Cada respuesta reconstruye el detalle (o la tabla de Empleados/Parametros);
+// antes de hacerlo se apunta donde esta el cursor y lo que lleva escrito sin
+// mandar, y despues se repone. Tambien el renglon de "adelanto nuevo", que no
+// se manda hasta tocar su boton.
+var NOM_NUEVO = ["na-dia", "na-monto", "na-folio"];
+function nomTecleando() {
+  var r = [], el = null, i, x, sucio;
+  try { el = document.activeElement; } catch (e) { el = null; }
+  if (el && el.id && el.tagName !== "BUTTON" && el.tagName !== "BODY") {
+    sucio = el.tagName === "INPUT" && el.defaultValue !== undefined && el.value !== el.defaultValue;
+    r.push({ id: el.id, foco: true, sucio: sucio, v: el.value });
+  }
+  for (i = 0; i < NOM_NUEVO.length; i++) {
+    x = document.getElementById(NOM_NUEVO[i]);
+    if (x && x !== el && x.value !== undefined && x.value !== "" && !(NOM_NUEVO[i] === "na-dia" && x.value === "0")) r.push({ id: NOM_NUEVO[i], sucio: true, v: x.value });
+  }
+  return r;
+}
+// Un campo repuesto con texto sin mandar ya no dispara "change" solo si la
+// persona sale de el sin teclear mas: se dispara aqui, al salir, una vez.
+function nomAvisarAlSalir(el) {
+  var hecho = false;
+  if (!el.addEventListener || !el.getAttribute || !el.getAttribute("data-act")) return;
+  el.addEventListener("change", function () { hecho = true; });
+  el.addEventListener("blur", function () {
+    if (hecho || el.value === el.defaultValue) return;
+    hecho = true;
+    try { el.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) {}
+  });
+}
+function nomReponer(r, sinNuevo) {
+  var i, x, el, esNuevo;
+  for (i = 0; i < r.length; i++) {
+    x = r[i]; el = document.getElementById(x.id);
+    esNuevo = x.id === "na-dia" || x.id === "na-monto" || x.id === "na-folio";
+    if (!el || el.disabled || (sinNuevo && esNuevo)) continue;
+    try {
+      if (x.sucio) { el.value = x.v; if (!esNuevo) nomAvisarAlSalir(el); }
+      if (x.foco) { el.focus(); if (!x.sucio && el.select) el.select(); }
+    } catch (e) {}
   }
 }
-function nomGuardar(cuerpo, alTerminar) {
-  var mi = ++NOM.seq, lunes = VISTA.lunes, foco;
+// El detalle solo se repinta si lo que esta abierto ES el detalle (P4): cerrarlo
+// con Escape o tocando el fondo no limpia NOM.abierto, y una respuesta tardia no
+// debe reabrirlo encima de otra ventana (p. ej. la de cerrar la semana).
+function nomDetalleALaVista() { return NOM.abierto !== null && !$("#modal-fondo").hidden && !!document.getElementById("nom-det"); }
+function nomRepintar(sinNuevo) {
+  var p = NOM.abierto === null ? null : nomPersona(NOM.abierto), t;
+  if (!nomDetalleALaVista()) return;
+  if (!p) { NOM.abierto = null; cerrar(); return; }
+  t = nomTecleando();
+  abrir(nomDetalleHTML(p), true);
+  nomReponer(t, sinNuevo);
+}
+function nomGuardar(cuerpo, sinNuevo) {
+  var mi = ++NOM.seq, lunes = VISTA.lunes;
   cuerpo.lunes = lunes;
   accion("/nomina-guardar", cuerpo).then(function (r) {
+    if (!r.ok) {
+      toast(r.error || "No se pudo guardar");          // un rechazo se avisa SIEMPRE, aunque ya se este en otra semana (P5)
+      // lo que se ve vuelve a ser lo guardado: se pide la semana otra vez
+      if (VISTA.n === "nomina" && VISTA.lunes === lunes && mi === NOM.seq) { NOM.fresco = false; render(); }
+      return;
+    }
     if (VISTA.n !== "nomina" || VISTA.lunes !== lunes) return;
-    foco = nomFoco();
-    if (!r.ok) { toast(r.error || "No se pudo guardar"); if (mi === NOM.seq) nomRepintar(foco); return; }
     if (mi !== NOM.seq) return;                       // ya viene otra respuesta mas nueva en camino
-    if (r.semana && r.semana.personas) { NOM.d = r.semana; NOM.fresco = true; render(); nomRepintar(foco); if (alTerminar) alTerminar(); }
+    if (r.semana && r.semana.personas) { NOM.d = r.semana; NOM.fresco = true; render(); nomRepintar(sinNuevo); }
     else { NOM.fresco = false; render(); }
-  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); if (mi === NOM.seq) nomRepintar(""); });
+  }, function (e) {
+    if (e && e.message === "codigo") return;
+    toast("No se guardó: " + (e && e.message ? e.message : "sin conexión"));
+    if (VISTA.n === "nomina" && VISTA.lunes === lunes && mi === NOM.seq) { NOM.fresco = false; render(); }
+  });
 }
 function nomCampo(id, campo, valor) { nomGuardar({ que: "captura", persona: id, campo: campo, valor: valor }); }
 function nomDia(id, dia, que, valor) {
@@ -4200,6 +4261,10 @@ function nomReg(id, dia, campo, valor) {
   var c = { que: "registro", persona: id, dia: dia, presento: x.pres, express: x.exp, solo: x.solo, pareja: x.par };
   if (campo === "pres") c.presento = valor === "true";
   else { var n = Math.floor(Number(valor)); if (isNaN(n) || n < 0) { toast("Escribe un número de vehículos"); nomRepintar(""); return; } if (campo === "exp") c.express = n; else if (campo === "solo") c.solo = n; else c.pareja = n; }
+  // P1: lo tecleado se apunta ya en lo que hay en memoria. El siguiente campo del
+  // mismo renglon se manda con el renglon completo, y sin esto llevaria el valor
+  // viejo de este (la respuesta todavia no llega).
+  x.pres = c.presento; x.exp = c.express; x.solo = c.solo; x.par = c.pareja;
   nomGuardar(c);
 }
 function nomAdel(id, adelId, campo, valor) {
@@ -4209,12 +4274,13 @@ function nomAdel(id, adelId, campo, valor) {
   var c = { que: "adelanto", id: adelId, persona: id, dia: a.dia, monto: Number(a.monto), folio: a.folio || "" };
   if (campo === "dia") c.dia = sumarDias(VISTA.lunes, Number(valor)); else if (campo === "monto") c.monto = Number(valor); else c.folio = valor;
   if (!(c.monto > 0)) { toast("El adelanto necesita un monto mayor que cero"); nomRepintar(""); return; }
+  a.dia = c.dia; if (campo === "dia") a.n = Number(valor); a.monto = c.monto; a.folio = c.folio;   // P1, igual que en el registro
   nomGuardar(c);
 }
 function nomAdelNuevo(id) {
   var d = $("#na-dia"), m = $("#na-monto"), f = $("#na-folio"), monto = m ? Number(m.value) : 0;
   if (!(monto > 0)) { toast("Escribe el monto del adelanto"); return; }
-  nomGuardar({ que: "adelanto", id: null, persona: id, dia: sumarDias(VISTA.lunes, Number(d ? d.value : 0)), monto: monto, folio: f ? f.value : "" });
+  nomGuardar({ que: "adelanto", id: null, persona: id, dia: sumarDias(VISTA.lunes, Number(d ? d.value : 0)), monto: monto, folio: f ? f.value : "" }, true);   // true: al contestar, el renglon nuevo queda vacio
 }
 function nomAdelQuitar(id, adelId) { nomGuardar({ que: "adelanto", id: adelId, quitar: true }); }
 
@@ -4225,12 +4291,14 @@ function nomLeerJibble(aMano) {
   NOM.leyendo = true; if (aMano) { NOM.fresco = true; render(); }
   accion("/nomina-jibble", { lunes: lunes }).then(function (r) {
     NOM.leyendo = false;
-    if (VISTA.n !== "nomina" || VISTA.lunes !== lunes) return;
+    // P3: si ya se esta en otra semana, se repinta esa: su boton decia "Leyendo…" y se quedaba apagado
+    if (VISTA.n !== "nomina") return;
+    if (VISTA.lunes !== lunes) { NOM.fresco = false; render(); return; }
     if (!r.ok) { toast("Jibble: " + (r.error || "no se pudo leer") + ". La nómina se puede capturar a mano."); NOM.fresco = true; render(); return; }
     if (r.semana && r.semana.personas) { NOM.d = r.semana; NOM.fresco = true; }
     if (aMano) toast("Jibble leído" + (r.nuevos ? ": " + pl(r.nuevos, "persona nueva", "personas nuevas") : ""));
-    render(); nomRepintar("");
-  }, function (e) { NOM.leyendo = false; if (e && e.message === "codigo") return; toast("No se pudo leer Jibble: " + (e && e.message ? e.message : "sin conexión")); if (VISTA.n === "nomina") { NOM.fresco = true; render(); } });
+    render(); nomRepintar(false);
+  }, function (e) { NOM.leyendo = false; if (e && e.message === "codigo") return; toast("No se pudo leer Jibble: " + (e && e.message ? e.message : "sin conexión")); if (VISTA.n === "nomina") { NOM.fresco = VISTA.lunes === lunes; render(); } });
 }
 function nomCerrar() {
   var d = NOM.d; if (!d) return;
@@ -4293,20 +4361,20 @@ function nomEmpleadosHTML(l) {
     p = l.personas[i];
     f += '<tr class="' + (p.en_nomina ? "" : "apagada") + '"><td><b>' + h(p.nombre) + '</b><div class="chico-t">' +
       (p.jibble ? '<span class="chip">Jibble</span>' + (p.jibble_activo ? "" : ' <span class="chip ambar">ya no está en Jibble</span>') : '<span class="chip ambar">Manual</span>') + "</div></td>" +
-      '<td><input type="text" style="width:120px" value="' + h(p.puesto) + '" ' + on("change", "nomPer", p.id, "puesto") + "></td>" +
+      '<td><input id="ne-puesto-' + p.id + '" type="text" style="width:120px" value="' + h(p.puesto) + '" ' + on("change", "nomPer", p.id, "puesto") + "></td>" +
       "<td><select " + on("change", "nomPer", p.id, "tipo") + ">" + opcion("base", "Base", p.tipo) + opcion("com", "Comisionista", p.tipo) + opcion("apoyo", "Apoyo fijo (no es empleado)", p.tipo) + "</select></td>" +
-      '<td class="num">' + (p.tipo === "base" ? '<input type="number" min="0" step="50" style="width:110px" placeholder="sin tope" value="' + h(p.llega_hasta === null || p.llega_hasta === undefined ? "" : p.llega_hasta) + '" ' + on("change", "nomPer", p.id, "llega_hasta") + '><div class="muted chico-t">' + (p.fijo ? "fijo " + nomPesos(p.fijo) : "") + "</div>"
-        : p.tipo === "apoyo" ? '<input type="number" min="0" step="50" style="width:110px" value="' + h(p.apoyo) + '" ' + on("change", "nomPer", p.id, "apoyo") + '><div class="muted chico-t">apoyo semanal</div>' : '<span class="muted">por vehículo</span>') + "</td>" +
-      "<td>" + (p.tipo === "apoyo" ? '<span class="muted">Efectivo</span>' : "<select " + on("change", "nomPer", p.id, "pago") + ">" + opcion("efectivo", "Efectivo", p.pago) + opcion("transf", "Transferencia del sueldo + extras en efectivo", p.pago) + "</select>" +
-        (p.pago === "transf" ? '<input type="text" style="width:150px;margin-top:4px" placeholder="banco" value="' + h(p.banco) + '" ' + on("change", "nomPer", p.id, "banco") + ">" : "")) + "</td>" +
-      '<td class="num">' + (p.tipo === "apoyo" ? "—" : nomPesos(p.ahorro) + '<div class="chico-t muted">inicial <input type="number" min="0" step="50" style="width:90px" value="' + h(p.ahorro_inicial) + '" ' + on("change", "nomPer", p.id, "ahorro_inicial") + "></div>") + '</td><td class="num">' + (p.tipo === "base" ? p.horas + ' h<div class="chico-t muted">inicial <input type="number" min="0" step="0.5" style="width:70px" value="' + h(p.horas_inicial) + '" ' + on("change", "nomPer", p.id, "horas_inicial") + "></div>" : "—") + "</td>" +
+      '<td class="num">' + (p.tipo === "base" ? '<input id="ne-llega-' + p.id + '" type="number" min="0" step="50" style="width:110px" placeholder="sin tope" value="' + h(p.llega_hasta === null || p.llega_hasta === undefined ? "" : p.llega_hasta) + '" ' + on("change", "nomPer", p.id, "llega_hasta") + '><div class="muted chico-t">' + (p.fijo ? "fijo " + nomPesos(p.fijo) : "") + "</div>"
+        : p.tipo === "apoyo" ? '<input id="ne-apoyo-' + p.id + '" type="number" min="0" step="50" style="width:110px" value="' + h(p.apoyo) + '" ' + on("change", "nomPer", p.id, "apoyo") + '><div class="muted chico-t">apoyo semanal</div>' : '<span class="muted">por vehículo</span>') + "</td>" +
+      "<td>" + (p.tipo !== "base" ? '<span class="muted">Efectivo</span>' : "<select " + on("change", "nomPer", p.id, "pago") + ">" + opcion("efectivo", "Efectivo", p.pago) + opcion("transf", "Transferencia del sueldo + extras en efectivo", p.pago) + "</select>" +
+        (p.pago === "transf" ? '<input id="ne-banco-' + p.id + '" type="text" style="width:150px;margin-top:4px" placeholder="banco" value="' + h(p.banco) + '" ' + on("change", "nomPer", p.id, "banco") + ">" : "")) + "</td>" +
+      '<td class="num">' + (p.tipo === "apoyo" ? "—" : nomPesos(p.ahorro) + '<div class="chico-t muted">inicial <input id="ne-ahorro-' + p.id + '" type="number" min="0" step="50" style="width:90px" value="' + h(p.ahorro_inicial) + '" ' + on("change", "nomPer", p.id, "ahorro_inicial") + "></div>") + '</td><td class="num">' + (p.tipo === "base" ? p.horas + ' h<div class="chico-t muted">inicial <input id="ne-horas-' + p.id + '" type="number" min="0" step="0.5" style="width:70px" value="' + h(p.horas_inicial) + '" ' + on("change", "nomPer", p.id, "horas_inicial") + "></div>" : "—") + "</td>" +
       "<td><select " + on("change", "nomPer", p.id, "en_nomina") + ">" + opcion("true", "Sí", p.en_nomina ? "true" : "false") + opcion("false", "No", p.en_nomina ? "true" : "false") + "</select></td></tr>";
   }
-  s = '<div class="card"><div class="fila entre"><h2 style="margin:0">Empleados</h2><button type="button" ' + act("nomPerNueva") + '>+ Agregar a alguien que no está en Jibble</button></div>' +
+  s = '<div class="card" id="nom-lista-empleados"><div class="fila entre"><h2 style="margin:0">Empleados</h2><button type="button" ' + act("nomPerNueva") + '>+ Agregar a alguien que no está en Jibble</button></div>' +
     '<div class="muted chico-t" style="margin-top:6px">La lista llega de Jibble con el nombre completo cada vez que se lee una semana. Aquí se decide quién es <b>base</b> y quién <b>comisionista</b>, cómo cobra y si entra a la nómina.</div>' +
     '<div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Persona</th><th>Puesto</th><th>Tipo</th><th class="num">Llega hasta (semanal)</th><th>Forma de pago</th><th class="num">Ahorro</th><th class="num">Horas por reponer</th><th>En nómina</th></tr></thead><tbody>' +
     (f || '<tr><td colspan="8" class="muted">Todavía no hay nadie. Abre una semana y toca «Actualizar desde Jibble».</td></tr>') + "</tbody></table></div>" +
-    '<div class="nota">«Llega hasta»: sueldo semanal garantizado con semana completa; lo que pase de 7 días de salario mínimo (' + nomPesos(l.minimo_semanal) + ") es su monto fijo. «Transferencia»: se le deposita su sueldo, como máximo el tope (en Parámetros); el bono y las comisiones van siempre en efectivo, y los descuentos salen primero de lo que se transfiere. «Inicial»: el ahorro o las horas por reponer que la persona ya traía antes de la primera semana que se cierre aquí. Los cambios aplican a las semanas en borrador; una semana cerrada no cambia.</div></div>";
+    '<div class="nota">«Llega hasta»: sueldo semanal garantizado con semana completa; lo que pase de 7 días de salario mínimo (' + nomPesos(l.minimo_semanal) + ") es su monto fijo. «Transferencia»: se le deposita su sueldo, como máximo el tope (en Parámetros); el bono y las comisiones van siempre en efectivo, y los descuentos salen primero de lo que se transfiere. Los comisionistas y los apoyos fijos cobran siempre en efectivo. «Inicial»: el saldo de ahorro o de horas por reponer con el que la persona empieza la primera semana que todavía no está cerrada; al escribirlo sustituye lo que venía arrastrando. Los cambios aplican a las semanas en borrador; una semana cerrada no cambia.</div></div>";
   return s;
 }
 function nomPer(id, campo, valor) {
@@ -4335,7 +4403,7 @@ function nomPerGuardar() {
   }, function (e) { if (e && e.message === "codigo") return; if ($("#np-prev")) $("#np-prev").innerHTML = errorHTML(e); if (ok) ok.disabled = false; });
 }
 function nomParametrosHTML(l) {
-  var s = '<div class="card"><h2 style="margin:0">Parámetros</h2><div class="muted chico-t" style="margin-top:6px">Aplican a las semanas en borrador. Una semana cerrada conserva los valores con los que se cerró. Cada cambio queda en la bitácora.</div><div class="form" style="max-width:560px;margin-top:10px">', i, p;
+  var s = '<div class="card" id="nom-lista-parametros"><h2 style="margin:0">Parámetros</h2><div class="muted chico-t" style="margin-top:6px">Aplican a las semanas en borrador. Una semana cerrada conserva los valores con los que se cerró. Cada cambio queda en la bitácora.</div><div class="form" style="max-width:560px;margin-top:10px">', i, p;
   for (i = 0; i < l.parametros.length; i++) {
     p = l.parametros[i];
     s += '<div class="campo"><label for="npar-' + h(p.clave) + '">' + h(p.etiqueta) + "</label>" +
