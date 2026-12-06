@@ -4096,7 +4096,7 @@ function nomDetalleHTML(p) {
       s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + "</span></td><td>" + (x.ent || "—") + "</td><td>" + (x.sal || (x.ent ? '<span style="color:var(--ambar)">sin salida</span>' : "—")) +
         '</td><td class="num"><input id="nd-h' + i + '" type="number" min="0" max="24" step="0.5" style="width:76px" value="' + h(x.h) + '" ' + on("change", "nomDia", p.id, x.dia, "horas") + nomDis() + '></td><td class="num">' +
         (x.ret ? (x.ret > nomParam("tolerancia_min") ? '<span style="color:var(--rojo)">' + x.ret + " min</span>" : x.ret + " min") : "—") + '</td><td class="num">' +
-        (x.extra ? x.extra + " h" : (x.falto ? '<span style="color:var(--ambar)">faltaron ' + x.falto + " h</span>" : "—")) +
+        (x.extra ? '<span style="color:var(--verde)" title="Jibble registró tiempo de más. Sólo se paga si se aprueba abajo, en Horas extra APROBADAS.">+' + x.extra + " h extra</span>" : (x.falto ? '<span style="color:var(--ambar)">faltaron ' + x.falto + " h</span>" : "—")) +
         '</td><td><select id="nd-e' + i + '" ' + on("change", "nomDia", p.id, x.dia, "estado") + nomDis() + ">" + ops + "</select></td><td>" +
         (x.corregido ? '<span class="chip morado" title="Jibble decía otra cosa">corregido</span>' + (nomCerrada() ? "" : ' <a ' + act("nomDiaRestaurar", p.id, x.dia) + ">deshacer</a>") : "") + "</td></tr>";
     }
