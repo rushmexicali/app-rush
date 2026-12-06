@@ -3978,7 +3978,7 @@ function nomCabecera(v, d) {
   else s += '<button type="button" ' + act("nomLeerJibble", true) + (NOM.leyendo ? " disabled" : "") + ">" + (NOM.leyendo ? "Leyendo Jibble…" : "Actualizar desde Jibble") + '</button><button type="button" class="primario" ' + act("nomCerrar") + ">Cerrar semana…</button>";
   s += "</div></div>" + '<div class="muted chico-t" style="margin-top:6px">' +
     (cerrada ? "Cerrada por " + h(d.cerrada_por || "") + " el " + h(fmtFecha(d.cerrada_en, true)) + ". Es una foto: no cambia aunque cambien Jibble o los parámetros."
-             : (d.jibble_en ? "Jibble se leyó el " + h(fmtFecha(d.jibble_en, true)) + "." : "Todavía no se lee Jibble para esta semana.")) + "</div></div>";
+             : (d.jibble_en ? "Jibble se leyó el " + h(fmtFecha(d.jibble_en, true)) + ". Se lee solo cada noche (9:05) y cada mañana (6:05); el botón es para no esperar." : "Todavía no se lee Jibble para esta semana.")) + "</div></div>";
   return s;
 }
 function nomVistaHTML(v, d) {
@@ -4038,6 +4038,21 @@ function nomHay(ps, tipo) { for (var i = 0; i < ps.length; i++) if (ps[i].tipo =
 // ---- el detalle de una persona (modal) -----------------------------
 function nomAbrir(id) { NOM.abierto = id; var p = nomPersona(id); if (!p) { toast("Esa persona ya no está en la semana"); return; } abrir(nomDetalleHTML(p), true); }
 function nomDis() { return nomCerrada() ? " disabled" : ""; }
+// Comisiones de venta de una cajera (255). Vacio = automatico: en la semana que
+// se paga el primer martes del mes la base carga lo que calcula la pestana
+// Comisiones para el mes anterior (c.ventas_auto). 0 = quitadas a mano.
+function nomVentasHTML(p) {
+  var cap = p.cap || {}, c = p.c || {}, cm = NOM.d ? NOM.d.comisiones_mes : null, auto = c.ventas_auto, hayAuto = auto !== null && auto !== undefined, aMano = cap.ventas !== null && cap.ventas !== undefined, nota, mes = "", m;
+  if (!(/^caj/i.test(p.puesto || "") || aMano || hayAuto)) return "";
+  if (cm && (m = /^\d{4}-(\d{2})-/.exec(String(cm.desde)))) mes = MESES_LARGO[+m[1] - 1];
+  if (hayAuto && !aMano) nota = "Cargadas solas: <b>" + nomPesos(auto) + "</b> de las comisiones de " + h(mes) + " (pestaña Comisiones)." + (nomCerrada() ? "" : ' <button type="button" class="enlace" ' + act("nomCampo", p.id, "ventas", "0") + ">Quitar</button>");
+  else if (hayAuto) nota = (Number(cap.ventas) === 0 ? "Quitadas a mano." : "Monto puesto a mano.") + " Lo automático de " + h(mes) + " son " + nomPesos(auto) + "." + (nomCerrada() ? "" : ' <button type="button" class="enlace" ' + act("nomCampo", p.id, "ventas", "") + ">Volver a lo automático</button>");
+  else if (cm && cm.ok === false) nota = "Esta semana se pagan las comisiones de " + h(mes) + ", pero no se pudieron calcular: revisa la pestaña Comisiones y escribe el monto.";
+  else if (cm) nota = "Esta semana se pagan las comisiones de " + h(mes) + ": no hay ninguna a su nombre en la pestaña Comisiones.";
+  else nota = "Se cargan solas en la semana que se paga el primer martes del mes. Aquí sólo se escribe algo si se pagan en otra semana.";
+  return '<div class="campo"><label for="nm-ventas">Comisiones de venta</label><input id="nm-ventas" type="number" min="0" step="0.01" value="' + h(aMano ? cap.ventas : "") + '"' + (hayAuto ? ' placeholder="' + h(Number(auto).toFixed(2)) + ' (automático)"' : "") + " " +
+    on("change", "nomCampo", p.id, "ventas") + nomDis() + '><div class="nota">' + nota + " Marcarlas como pagadas sigue siendo el botón de la pestaña Comisiones.</div></div>";
+}
 function nomCampoHTML(p, etiqueta, campo, valor, nota, paso) {
   return '<div class="campo"><label for="nm-' + campo + '">' + etiqueta + '</label><input id="nm-' + campo + '" type="number" min="0" step="' + (paso || "0.5") + '" value="' + h(valor === null || valor === undefined ? "" : valor) + '" ' +
     on("change", "nomCampo", p.id, campo) + nomDis() + ">" + (nota ? '<div class="nota">' + nota + "</div>" : "") + "</div>";
@@ -4104,7 +4119,7 @@ function nomDetalleHTML(p) {
     s += '<h3 class="nom-h3">Percepciones</h3><div class="form nom-form">' +
       nomCampoHTML(p, "Horas extra APROBADAS", "hextra", cap.hextra, "Jibble registró " + c.hext_jibble + " h. Sólo se pagan las que se escriban aquí.") +
       nomCampoHTML(p, "Comisiones y bonos de la semana", "com", cap.com === null || cap.com === undefined ? c.com : cap.com, c.fijo ? "Su monto fijo es " + nomPesos(c.fijo) + ". Vacío = su monto fijo." : "Prelavado, puntualidad, etc.", "0.01") +
-      (/^caj/i.test(p.puesto || "") || cap.ventas ? nomCampoHTML(p, "Comisiones de venta", "ventas", cap.ventas, "Las de la pestaña Comisiones. Se pagan el primer martes del mes; se pueden pagar otra semana. Al pagarlas aquí, márcalas como pagadas allá.", "0.01") : "") + "</div>" +
+      nomVentasHTML(p) + "</div>" +
       '<h3 class="nom-h3">Horas por reponer</h3><div class="form nom-form">' +
       nomCampoHTML(p, "Salió temprano y las repone (h)", "h_debe", cap.h_debe, "Se suman a lo que debe; el día se paga completo") +
       nomCampoHTML(p, "Repuso esta semana (h)", "h_repuso", cap.h_repuso, "Se restan de lo que debe; no se pagan como extra") +
