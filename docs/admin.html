@@ -3978,7 +3978,8 @@ function nomCabecera(v, d) {
   else s += '<button type="button" ' + act("nomLeerJibble", true) + (NOM.leyendo ? " disabled" : "") + ">" + (NOM.leyendo ? "Leyendo Jibble…" : "Actualizar desde Jibble") + '</button><button type="button" class="primario" ' + act("nomCerrar") + ">Cerrar semana…</button>";
   s += "</div></div>" + '<div class="muted chico-t" style="margin-top:6px">' +
     (cerrada ? "Cerrada por " + h(d.cerrada_por || "") + " el " + h(fmtFecha(d.cerrada_en, true)) + ". Es una foto: no cambia aunque cambien Jibble o los parámetros."
-             : (d.jibble_en ? "Jibble se leyó el " + h(fmtFecha(d.jibble_en, true)) + ". Se lee solo cada noche (9:05) y cada mañana (6:05); el botón es para no esperar." : "Todavía no se lee Jibble para esta semana.")) + "</div></div>";
+             : (d.jibble_en ? "Jibble se leyó el " + h(fmtFecha(d.jibble_en, true)) + ". Se lee solo cada noche (9:05) y cada mañana (6:05); el botón es para no esperar." : "Todavía no se lee Jibble para esta semana.")) + "</div>" +
+    (!cerrada && d.lista_fija ? '<div class="aviso ambar" style="margin-top:8px">Esta semana ya se había cerrado: conserva <b>las personas y la configuración con la que se cerró</b> (tipo, «llega hasta», forma de pago), aunque en Empleados hayan cambiado. <button type="button" class="enlace" ' + act("nomListaHoy") + ">Recalcular con la configuración de hoy…</button></div>" : "") + "</div>";
   return s;
 }
 function nomVistaHTML(v, d) {
@@ -4233,9 +4234,14 @@ function nomCerrar() {
   abrirSimple("¿Cerrar la semana?", "Semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b>: " + pl(d.personas.length, "persona", "personas") + ", <b>" + nomPesos(t.total) + "</b> (" + nomPesos(t.transf) + " por transferencia y " + nomPesos(t.efe) + " en efectivo)." + av +
     " El cálculo queda congelado y los saldos de ahorro y de horas pasan a la semana siguiente. Se puede reabrir. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes }, "Sí, cerrar la semana");
 }
+// 257: una semana reabierta conserva la lista de personas con la que se cerro.
+function nomListaHoy() {
+  var d = NOM.d; if (!d) return;
+  abrirSimple("¿Recalcular con la configuración de hoy?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> hoy se calcula con las personas y la configuración que tenía <b>cuando se cerró</b>. Si continúas, se recalcula con quién está en nómina hoy y con su tipo, su «llega hasta» y su forma de pago de hoy: puede cambiar el total y dejar fuera a quien ya no está. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, lista_de_hoy: true }, "Sí, usar la configuración de hoy");
+}
 function nomReabrir() {
   var d = NOM.d; if (!d) return;
-  abrirSimple("¿Reabrir la semana?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> vuelve a borrador y se recalcula con los datos de hoy. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, reabrir: true }, "Sí, reabrir");
+  abrirSimple("¿Reabrir la semana?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> vuelve a borrador para corregirla. Conserva las personas y la configuración con la que se cerró, así que mientras no cambies nada da el mismo total. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, reabrir: true }, "Sí, reabrir");
 }
 
 // ---- recibos --------------------------------------------------------
@@ -4372,7 +4378,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   qrImprimir: qrImprimir, qrEditar: qrEditar, qrRetirar: qrRetirar, qrReactivar: qrReactivar, qrMedioSel: qrMedioSel, qrDestinoSel: qrDestinoSel, qrGuardar: qrGuardar, qrDescargar: qrDescargar, qrColocar: qrColocar,
   // Nomina semanal (254)
   nomSub: nomSub, nomSemana: nomSemana, nomAbrir: nomAbrir, nomCerrarModal: nomCerrarModal, nomCampo: nomCampo, nomDia: nomDia, nomDiaRestaurar: nomDiaRestaurar,
-  nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir,
+  nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir, nomListaHoy: nomListaHoy,
   nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar };
 function despachar(e, tipoEvento) {
   var el = e.target.closest("[data-act]"); if (!el) return;
