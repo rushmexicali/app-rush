@@ -297,7 +297,7 @@
   /* Nomina (254). Prefijo nom-: los colores de la tira son de ASISTENCIA, no de estado del panel. */
   .nom-tira { display:inline-flex; gap:3px; vertical-align:middle; }
   .nom-d { width:22px; height:22px; border-radius:5px; font-size:11px; font-weight:800; font-style:normal; display:inline-grid; place-items:center; color:#fff; }
-  .nom-ok { background:var(--verde); } .nom-falta { background:var(--rojo); } .nom-desc { background:#6e7681; } .nom-dt { background:var(--morado); } .nom-rev { background:var(--ambar); } .nom-just { background:var(--cian); }
+  .nom-ok { background:var(--verde); } .nom-falta { background:var(--rojo); } .nom-desc { background:#6e7681; } .nom-dt { background:var(--morado); } .nom-fest { background:#db61a2; } .nom-rev { background:var(--ambar); } .nom-just { background:var(--cian); }
   .nom-leyenda { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:10px; }
   .nom-leyenda span { display:flex; gap:5px; align-items:center; } .nom-leyenda .nom-d { width:14px; height:14px; }
   .nom-h3 { font-size:12px; margin:16px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
@@ -3904,8 +3904,8 @@ function qrReactivar(id) {
 var NOM = { d: null, fresco: false, lista: null, abierto: null, seq: 0, jibble: {}, leyendo: false };
 var NOM_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 var NOM_LETRA = ["L", "M", "X", "J", "V", "S", "D"];
-var NOM_ESTADOS = [["ok", "Asistió"], ["falta", "Falta"], ["jsg", "Justificada sin goce"], ["jcg", "Justificada con goce"], ["desc", "Descanso"], ["dt", "Descanso trabajado"], ["rev", "Revisar (sin decidir)"]];
-var NOM_CLASE = { ok: "ok", falta: "falta", desc: "desc", dt: "dt", rev: "rev", jsg: "just", jcg: "just" };
+var NOM_ESTADOS = [["ok", "Asistió"], ["falta", "Falta"], ["jsg", "Justificada sin goce"], ["jcg", "Justificada con goce"], ["desc", "Descanso"], ["dt", "Descanso trabajado"], ["fest", "Festivo trabajado (paga triple)"], ["rev", "Revisar (sin decidir)"]];
+var NOM_CLASE = { ok: "ok", falta: "falta", desc: "desc", dt: "dt", fest: "fest", rev: "rev", jsg: "just", jcg: "just" };
 var NOM_SUBS = [["semana", "Semana"], ["recibos", "Recibos"], ["empleados", "Empleados"], ["parametros", "Parámetros"]];
 
 function nomPesos(n) {
@@ -4027,7 +4027,7 @@ function nomSemanaHTML(d) {
   if (!ps.length) return s + '<div class="card"><div class="vacio">Todavía no hay nadie en la nómina. Toca <b>Actualizar desde Jibble</b> para traer la plantilla, o da de alta a alguien en <b>Empleados</b>.</div></div>';
   s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Empleados base</h2><span class="muted chico-t">Toca una fila para corregir la asistencia y capturar</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Empleado</th><th>Asistencia</th><th class="num">Faltas</th><th class="num">Días pagados</th><th class="num">H. extra</th><th class="num">Comisiones</th><th class="num">Adelantos</th><th class="num">Desc. ' + nomParam("desc_pct") + '%</th><th class="num">Otros desc.</th><th class="num">Ahorro</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>' +
     (fb || '<tr><td colspan="12" class="muted">Nadie de base</td></tr>') + '</tbody><tfoot><tr><td colspan="10"><b>Total base (' + nb + ')</b></td><td class="num"><b>' + nomPesos(t.base) + "</b></td><td></td></tr></tfoot></table></div>" +
-    '<div class="nom-leyenda"><span><i class="nom-d nom-ok"></i>Asistió</span><span><i class="nom-d nom-falta"></i>Falta</span><span><i class="nom-d nom-desc"></i>Descanso</span><span><i class="nom-d nom-dt"></i>Descanso trabajado</span><span><i class="nom-d nom-rev"></i>Revisar</span><span><i class="nom-d nom-just"></i>Justificada</span></div></div>';
+    '<div class="nom-leyenda"><span><i class="nom-d nom-ok"></i>Asistió</span><span><i class="nom-d nom-falta"></i>Falta</span><span><i class="nom-d nom-desc"></i>Descanso</span><span><i class="nom-d nom-dt"></i>Descanso trabajado</span><span><i class="nom-d nom-fest"></i>Festivo trabajado</span><span><i class="nom-d nom-rev"></i>Revisar</span><span><i class="nom-d nom-just"></i>Justificada</span></div></div>';
   s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Comisionistas</h2><span class="muted chico-t">Express ' + nomPesos(nomParam("tarifa_express")) + " · Completo " + nomPesos(nomParam("tarifa_completo")) + ' (en pareja, la mitad) · se captura a mano, día por día</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Empleado</th><th>Días que vino</th><th class="num">Días</th><th class="num">Express</th><th class="num">Comp. solo</th><th class="num">Comp. pareja</th><th class="num">Comisión</th><th class="num">Bonos</th><th class="num">Compl. mínimo</th><th class="num">Adelantos</th><th class="num">Descuentos</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>' +
     (fc || '<tr><td colspan="13" class="muted">Nadie es comisionista. El tipo se cambia en Empleados.</td></tr>') + '</tbody><tfoot><tr><td colspan="11"><b>Total comisionistas (' + nc + ')</b></td><td class="num"><b>' + nomPesos(t.com) + "</b></td><td></td></tr></tfoot></table></div></div>";
   if (na) s += '<div class="card"><div class="fila entre"><h2 style="margin:0">Apoyos fijos</h2><span class="muted chico-t">No son empleados: monto fijo semanal en efectivo, sin asistencia ni descuentos</span></div><div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Persona</th><th class="num">Apoyo semanal</th><th class="num">Ya adelantado</th><th class="num">Por entregar</th></tr></thead><tbody>' + fa + "</tbody></table></div></div>";
@@ -4100,7 +4100,7 @@ function nomDetalleHTML(p) {
         '</td><td><select id="nd-e' + i + '" ' + on("change", "nomDia", p.id, x.dia, "estado") + nomDis() + ">" + ops + "</select></td><td>" +
         (x.corregido ? '<span class="chip morado" title="Jibble decía otra cosa">corregido</span>' + (nomCerrada() ? "" : ' <a ' + act("nomDiaRestaurar", p.id, x.dia) + ">deshacer</a>") : "") + "</td></tr>";
     }
-    s += '</tbody></table></div><div class="nota">«Revisar» = Jibble trae una checada rara (sin salida, muy pocas horas, o la salida la puso sola Jibble a las 20:45). Mientras no se decida, el día no se paga.</div>';
+    s += '</tbody></table></div><div class="nota">«Revisar» = Jibble trae una checada rara (sin salida, muy pocas horas, o la salida la puso sola Jibble a las 20:45). Mientras no se decida, el día no se paga. «Festivo trabajado» se paga triple: el día normal más dos salarios (un festivo que NO se trabajó se deja como «Asistió» o «Justificada con goce»).</div>';
   } else {
     s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
     for (i = 0; i < p.reg.length; i++) {
@@ -4139,7 +4139,7 @@ function nomDetalleHTML(p) {
 
   s += '<div><h3 class="nom-h3">Cálculo</h3><div class="nom-calc">';
   if (p.tipo === "base") {
-    s += nomLn("Días pagados: (6 − " + c.no_pag + ") × 7/6" + (c.dt ? " + " + c.dt + " descanso trab." : ""), Number(c.dias).toFixed(2)) + nomLn("Sueldo: " + Number(c.dias).toFixed(2) + " × " + nomPesos(c.sueldo_dia), nomPesos(c.sueldo)) +
+    s += nomLn("Días pagados: (6 − " + c.no_pag + ") × 7/6" + (c.dt ? " + " + c.dt + " descanso trab." : "") + (c.fest ? " + 2 × " + c.fest + " festivo trab." : ""), Number(c.dias).toFixed(2)) + nomLn("Sueldo: " + Number(c.dias).toFixed(2) + " × " + nomPesos(c.sueldo_dia), nomPesos(c.sueldo)) +
       nomLn("Horas extra: " + c.hext + " × " + nomPesos(c.v_hora), nomPesos(c.extra)) + nomLn("Comisiones y bonos", nomPesos(c.com)) + (c.ventas ? nomLn("Comisiones de venta", nomPesos(c.ventas)) : "") +
       (c.h_desc_monto ? nomLn("Horas descontadas", nomPesos(-c.h_desc_monto), 1) : "");
   } else {
