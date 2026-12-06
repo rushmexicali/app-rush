@@ -297,7 +297,10 @@
   /* Nomina (254). Prefijo nom-: los colores de la tira son de ASISTENCIA, no de estado del panel. */
   .nom-tira { display:inline-flex; gap:3px; vertical-align:middle; }
   .nom-d { width:22px; height:22px; border-radius:5px; font-size:11px; font-weight:800; font-style:normal; display:inline-grid; place-items:center; color:#fff; }
-  .nom-ok { background:var(--verde); } .nom-falta { background:var(--rojo); } .nom-desc { background:#6e7681; } .nom-dt { background:var(--morado); } .nom-fest { background:#db61a2; } .nom-rev { background:var(--ambar); } .nom-just { background:var(--cian); }
+  .nom-ok { background:var(--verde); } .nom-falta { background:var(--rojo); } .nom-desc { background:#6e7681; } .nom-dos { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .nom-dos .tile .v { font-size:34px; margin:4px 0; } .nom-dos .tile .r { color:rgba(255,255,255,.9); font-size:12.5px; margin-top:0; }
+  .tile.nom-azul { background:#1f6feb; border-color:#1f6feb; color:#fff; } .tile.nom-verde { background:#238636; border-color:#238636; color:#fff; }
+  @media (max-width:640px) { .nom-dos { grid-template-columns:1fr; } }
+  .nom-dt { background:var(--morado); } .nom-fest { background:#db61a2; } .nom-rev { background:var(--ambar); } .nom-just { background:var(--cian); }
   .nom-leyenda { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:10px; }
   .nom-leyenda span { display:flex; gap:5px; align-items:center; } .nom-leyenda .nom-d { width:14px; height:14px; }
   .nom-h3 { font-size:12px; margin:16px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
@@ -3998,9 +4001,13 @@ function nomPagoHTML(p) {
 function nomTile(v, r, cls) { return '<div class="tile' + (cls ? " " + cls : "") + '"><div class="v">' + v + '</div><div class="r">' + r + "</div></div>"; }
 function nomSemanaHTML(d) {
   var t = d.totales, ps = d.personas, i, p, c, s, nb = 0, nc = 0, na = 0, fb = "", fc = "", fa = "";
-  s = '<div class="card"><div class="tiles">' + nomTile(nomPesos(t.total), "total a pagar") + nomTile(nomPesos(t.base), "nómina base") + nomTile(nomPesos(t.com), "comisionistas") +
-    (t.apoyo || nomHay(ps, "apoyo") ? nomTile(nomPesos(t.apoyo), "apoyos fijos") : "") + nomTile(nomPesos(t.transf), "por transferencia") + nomTile(nomPesos(t.efe), "en efectivo") +
-    nomTile(nomPesos(t.adel), "adelantos de la semana") +
+  // Los dos numeros que importan (260): cuanto cuesta la semana y cuanto efectivo hay que tener.
+  s = '<div class="card"><div class="nom-dos">' +
+    '<div class="tile nom-azul"><div class="r">TOTAL NÓMINA</div><div class="v">' + nomPesos(t.nomina) + '</div><div class="r">Todo lo que se paga esta semana, con los adelantos ya entregados y los descuentos ya restados</div></div>' +
+    '<div class="tile nom-verde"><div class="r">EFECTIVO</div><div class="v">' + nomPesos(t.efe) + '</div><div class="r">Lo que hay que tener en efectivo el día de pago: sin transferencias y sin lo ya adelantado</div></div></div>' +
+    '<div class="tiles" style="margin-top:10px">' + nomTile(nomPesos(t.total), "falta por pagar (ya sin adelantos)") + nomTile(nomPesos(t.transf), "por transferencia") + nomTile(nomPesos(t.adel), "adelantos ya entregados") +
+    nomTile(nomPesos(t.base), "nómina base") + nomTile(nomPesos(t.com), "comisionistas") +
+    (t.apoyo || nomHay(ps, "apoyo") ? nomTile(nomPesos(t.apoyo), "apoyos fijos") : "") +
     (t.por_revisar ? nomTile(t.por_revisar, "días por revisar: mientras no se decidan, no se pagan", "ojo") : "") +
     (t.sobre_tope ? nomTile(t.sobre_tope, "con adelanto sobre el tope, sin marcar como caso especial", "ojo") : "") +
     (t.negativos ? nomTile(t.negativos, "con total negativo: debe más de lo que gana", "mal") : "") + "</div></div>";
