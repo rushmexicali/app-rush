@@ -3129,8 +3129,10 @@ function usrZettleHTML(u) {
   ops = '<option value="">— ninguno —</option>';
   for (i = 0; i < l.length; i++) { if (l[i] === actual) esta = true; ops += '<option value="' + h(l[i]) + '"' + (l[i] === actual ? " selected" : "") + ">" + h(l[i]) + "</option>"; }
   if (!esta) ops += '<option value="' + h(actual) + '" selected>' + h(actual) + "</option>";
-  return '<div class="campo"><label for="usr-zettle">Usuario de Zettle con el que cobra (sólo cajeras)</label><select id="usr-zettle">' + ops + "</select>" +
-         '<div class="mini">Sirve para el corte de caja: el total sistema de su corte es el efectivo que cobró ese usuario. Sin él, se compara contra el de todo el día.</div></div>';
+  // (C-16) La casilla sale para cualquier usuario, asi que la etiqueta ya no dice "(sólo cajeras)":
+  // para quien hace falta lo dice la nota de abajo.
+  return '<div class="campo"><label for="usr-zettle">Usuario de Zettle con el que cobra</label><select id="usr-zettle">' + ops + "</select>" +
+         '<div class="mini">Sólo hace falta para quien sube cortes de caja (las cajeras): el total sistema de su corte es el efectivo que cobró ese usuario. Sin él, se compara contra el de todo el día.</div></div>';
 }
 function usrNuevo() { usrModal(null); }
 function usrEditar(clave) { var u = usrBusca(clave); if (!u) { toast("Ese usuario ya no está en la lista: vuelve a cargar"); return; } usrModal(u); }
@@ -3163,8 +3165,12 @@ function usrGuardar(clave) {
   if (cz) cuerpo.cajero_zettle = cz.value ? cz.value : null;
   accion("/usuario", cuerpo).then(function (r) {
     var mismo = ACC === cfg;
-    if (!r.ok) { if (!mismo) return; var p = $("#acc-prev"); if (p) p.innerHTML = pintarPrevia(r); if (ok) ok.disabled = false; return; }
-    toast(r.resumen || "Guardado"); if (mismo) cerrar();
+    // (C-16) El usuario SI se guardo y su usuario de Zettle no (la ruta lo contesta como ok:false con ese
+    // texto): el modal se cierra y la lista se refresca, con el aviso. Antes se quedaba en "Agregar
+    // usuario" con Guardar activo, y un segundo clic daba "nombre repetido".
+    var medio = !r.ok && (r.usuario_guardado === true || /^El usuario se guard/.test(String(r.error || "")));
+    if (!r.ok && !medio) { if (!mismo) return; var p = $("#acc-prev"); if (p) p.innerHTML = pintarPrevia(r); if (ok) ok.disabled = false; return; }
+    toast(medio ? r.error : (r.resumen || "Guardado")); if (mismo) cerrar();
     // Si me cambie la clave o el nombre a mi mismo, la siguiente peticion ya va
     // con lo nuevo (aunque el modal ya no sea el mismo: el cambio si se guardo).
     if (USR_CACHE && clave && clave === USR_CACHE.yo) {
@@ -4468,7 +4474,8 @@ function cchP(n) {   // pesos con centavos solo cuando los hay
   for (i = 0; i < e.length; i++) { if (i > 0 && (e.length - i) % 3 === 0) o += ","; o += e.charAt(i); }
   return (x < 0 ? "−$" : "$") + o + (t[1] === "00" ? "" : "." + t[1]);
 }
-function cchF4(n) { return n == null ? "—" : ("000" + n).slice(-4); }
+// A cuatro cifras, y NUNCA recortado: un folio mal leido de cinco o seis se muestra completo (C-15; vale_f4 en la 267).
+function cchF4(n) { if (n == null) return "—"; var t = String(n); return t.length >= 4 ? t : ("000" + t).slice(-4); }
 function cchTipo(t) { return t === "adelanto" ? "Adelanto de nómina" : t === "prestamo" ? "Préstamo" : t === "gasto" ? "Gasto o compra" : "Otro"; }
 function cchCat(c) { c = String(c || "otro"); return c.charAt(0).toUpperCase() + c.slice(1); }
 function cchDeQue(v) { return v.tipo === "adelanto" || v.tipo === "prestamo" ? (v.persona || "—") : cchCat(v.categoria) + (v.concepto ? " · " + v.concepto : ""); }
@@ -4476,6 +4483,22 @@ function cchSigno(n, usd) { n = num(n); if (!n) return ""; return (n < 0 ? "−"
 function cchDos(n) { return num(n).toFixed(2); }
 function cchVale(folio) { var l = (CCH.d && CCH.d.vales) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
 function cchCorteDe(folio) { var l = (CCH.d && CCH.d.cortes) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
+// (266) Todo modal de Caja chica se abre por aqui. Deja la MARCA de este modal en ACC (cerrar() la
+// borra): con ella cchMandar sabe, cuando la respuesta llega, si el modal que mando sigue siendo el
+// que esta a la vista (C-11). Y `foco` es el id de quien recibe el foco: abrir() enfoca el primer
+// control, que en el detalle de un vale era "Cancelar este vale…" y en el retiro "Retirar todo" (C-16).
+function cchAbrir(html, foco) {
+  ACC = { cch: true };
+  abrir(html);
+  var el = foco ? document.getElementById(foco) : null;
+  if (el && el.focus) el.focus();
+}
+// El tipo de cambio fijo tal como esta guardado: a dos decimales si le bastan, completo si trae mas
+// (17.125 no se muestra 17.13: guardar solo el descuento lo reescribia redondeado, C-16).
+function cchTcTxt(n) { n = num(n); return Math.abs(Math.round(n * 100) / 100 - n) < 0.0000001 ? n.toFixed(2) : String(n); }
+// (266, A8) Un vale de nomina: el adelanto existe con otro monto que el del vale.
+function cchOtroMonto(v) { return !!v.en_nomina && v.adelanto_monto != null && Math.abs(num(v.adelanto_monto) - num(v.monto)) > 0.004; }
+function cchSinFoto(x) { return x.foto === false ? ' <span class="chip ambar">sin foto</span>' : ""; }
 
 function vCajaChica(v, pinta) {
   if (!esMes(v.mes)) v.mes = mesLocal();
@@ -4539,9 +4562,11 @@ function cchHTML(v, d) {
     s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Cajera</th><th class="num">Efectivo</th><th class="num">Salidas</th><th class="num">Total corte</th><th class="num">Sistema</th><th class="num">Diferencia</th><th class="num">Trapos</th><th>Estado</th></tr>';
     for (i = 0; i < cortes.length; i++) {
       c = cortes[i]; dif = num(c.diferencia); ok = !(c.pendientes || []).length;
-      s += '<tr class="click" ' + act("cchCorte", c.folio) + "><td><b>" + cchF4(c.folio) + "</b></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
+      // El folio es un boton sin data-act propio: Enter o espacio dan un click que sube a la fila (teclado, C-16).
+      // (266) Un corte anulado sigue en la lista, marcado: ni "cuadra" ni "pendientes".
+      s += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchCorte", c.folio) + '><td><button type="button" class="enlace" title="Ver el detalle del corte"><b>' + cchF4(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
            '</td><td class="num">' + cchP(c.salidas) + '</td><td class="num">' + cchP(c.total_corte) + '</td><td class="num">' + cchP(c.sistema) + '</td><td class="num">' + (dif ? cchSigno(dif) : "$0") +
-           '</td><td class="num">' + cchP(c.trapos) + "</td><td>" + (ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + "</td></tr>";
+           '</td><td class="num">' + cchP(c.trapos) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
     }
     s += "</table></div>";
   }
@@ -4558,11 +4583,15 @@ function cchHTML(v, d) {
     if (CCH.filtro === "nomina" && !nomina) continue;
     if (CCH.filtro === "gasto" && nomina) continue;
     if (c.cancelado) estado = '<span class="chip rojo">Cancelado</span>';
-    else if (nomina) estado = c.en_nomina ? '<span class="chip verde">En la nómina</span>' : '<span class="chip rojo">No entró a la nómina</span>';
+    // (266, A8) en_nomina = el adelanto EXISTE hoy en la nomina; fuera_de_nomina = entro y alguien lo quito alla.
+    else if (nomina) estado = c.fuera_de_nomina ? '<span class="chip rojo">ya no está en la nómina</span>'
+                            : c.en_nomina ? '<span class="chip verde">En la nómina</span>' + (cchOtroMonto(c) ? ' <span class="chip ambar">en nómina por ' + cchP(c.adelanto_monto) + "</span>" : "")
+                            : '<span class="chip rojo">No entró a la nómina</span>';
     else estado = '<span class="chip">' + (c.tipo === "gasto" ? "Gasto" : "Otro") + "</span>";
     if (!c.cancelado && c.pasa_tope) estado += ' <span class="chip ambar">pasa del tope</span>';
     if (!c.cancelado && (c.firma_recibe === false || c.firma_autoriza === false)) estado += ' <span class="chip ambar">sin firma</span>';
-    x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + "><td><b>" + h(c.folio) + "</b></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
+    estado += cchSinFoto(c);
+    x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + '><td><button type="button" class="enlace" title="Ver el vale"><b>' + h(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
          '</td><td class="num">' + cchP(c.monto) + "</td><td>" + h(c.subio) + "</td><td>" + (c.corte ? cchF4(c.corte) : '<span class="chip">sin corte</span>') + "</td><td>" + estado + "</td></tr>";
   }
   if (!x) s += '<div class="vacio">' + (vales.length ? "Ninguno con ese filtro." : "No hay vales en este mes.") + "</div>";
@@ -4596,7 +4625,8 @@ function cchHTML(v, d) {
     s += '<div class="tabla-wrap"><table><tr><th>Día</th><th>Qué fue</th><th>Quién</th><th class="num">Pesos</th><th class="num">Dólares</th></tr>';
     for (i = 0; i < movs.length; i++) {
       c = movs[i];
-      s += "<tr><td>" + h(fmtFecha(c.dia)) + "</td><td>" + h(c.que) + "</td><td>" + h(c.quien) + '</td><td class="num"' + (num(c.pesos) < 0 ? ' style="color:var(--rojo)"' : "") + ">" + cchSigno(c.pesos) +
+      // (266) la anulacion de un corte va con su nombre, diga lo que diga el texto que guardo la base
+      s += "<tr><td>" + h(fmtFecha(c.dia)) + "</td><td>" + (c.clase === "anulacion" && !/^anulaci/i.test(String(c.que || "")) ? '<span class="chip rojo">Anulación de corte</span> ' : "") + h(c.que) + "</td><td>" + h(c.quien) + '</td><td class="num"' + (num(c.pesos) < 0 ? ' style="color:var(--rojo)"' : "") + ">" + cchSigno(c.pesos) +
            '</td><td class="num"' + (num(c.usd) < 0 ? ' style="color:var(--rojo)"' : "") + ">" + cchSigno(c.usd, true) + "</td></tr>";
     }
     s += "</table></div>";
@@ -4628,19 +4658,23 @@ function cchValeVer(folio) {
   s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)));
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
-  if (nomina) s += cchLinea("En la nómina", v.en_nomina ? "sí, con fecha " + h(fmtFecha(v.adelanto_dia)) : (v.cancelado ? "no (cancelado)" : '<span style="color:var(--rojo)">NO entró: ' + h(v.nomina_nota || "captúralo a mano en Nómina") + "</span>"));
+  if (nomina) s += cchLinea("En la nómina", v.en_nomina ? "sí, con fecha " + h(fmtFecha(v.adelanto_dia)) + (cchOtroMonto(v) ? ' <span class="chip ambar">en nómina por ' + cchP(v.adelanto_monto) + "</span> (el vale es de " + cchP(v.monto) + ": alguien cambió el adelanto en la pestaña Nómina)" : "")
+                                          : v.cancelado ? "no (cancelado)"
+                                          : v.fuera_de_nomina ? '<span class="chip rojo">ya no está en la nómina</span> Entró y después alguien quitó el adelanto desde la pestaña Nómina: hoy no se le descuenta.'
+                                          : '<span style="color:var(--rojo)">NO entró: ' + h(v.nomina_nota || "captúralo a mano en Nómina") + "</span>");
   if (v.firma_recibe === false || v.firma_autoriza === false) s += cchLinea("Firmas", (v.firma_recibe === false ? "falta la de quien recibe" : "") + (v.firma_recibe === false && v.firma_autoriza === false ? " · " : "") + (v.firma_autoriza === false ? "falta la de quien autoriza" : ""));
   if (v.pasa_tope) s += cchLinea("Tope semanal", "pasa del tope de adelantos (caso especial)");
   if (v.cancelado) s += cchLinea("Cancelado", h(v.cancelado_por || "") + (v.cancelado_nota ? " · " + h(v.cancelado_nota) : ""));
   s += '</dl><div class="pie">' + (v.cancelado ? "" : '<button type="button" class="peligro suave" ' + act("cchValeCancelar", v.folio) + ">Cancelar este vale…</button>") +
-       '<button type="button" ' + act("cerrar") + ">Cerrar</button></div>";
-  abrir(s);
+       '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
+  cchAbrir(s, "cch-cerrar");
 }
 function cchCorte(folio) {
   var c = cchCorteDe(folio), s, i, det, x;
   if (!c) return;
   det = c.detalle || [];
-  s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + "</h2>" + cchFoto("corte", c.folio, c.foto);
+  s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + "</h2>" + cchFoto("corte", c.folio, c.foto);
+  if (c.cancelado) s += '<div class="aviso rojo"><b>Corte anulado</b>' + (c.cancelado_por ? " por " + h(c.cancelado_por) : "") + (c.cancelado_nota ? ": " + h(c.cancelado_nota) : "") + ". Su depósito salió de la caja fuerte y sus vales quedaron sin corte.</div>";
   for (i = 0; i < (c.pendientes || []).length; i++) s += '<div class="aviso">' + h(c.pendientes[i]) + "</div>";
   s += '<dl class="kv" style="grid-template-columns:1fr auto">';
   s += cchLinea("Billetes", cchP(c.billetes)) + cchLinea("Monedas", cchP(c.monedas)) + cchLinea("Dólares", "US$" + h(num(c.usd)) + (num(c.usd) ? " a " + h(c.tc == null ? "?" : c.tc) : ""));
@@ -4653,31 +4687,67 @@ function cchCorte(folio) {
   s += cchLinea("<b>Total de salidas</b>", "<b>" + cchP(c.salidas) + "</b>") + cchLinea("<b>Total corte</b>", "<b>" + cchP(c.total_corte) + "</b>") + cchLinea("Total sistema (Zettle, efectivo)", cchP(c.sistema));
   s += cchLinea("Diferencia", (num(c.diferencia) ? cchSigno(c.diferencia) : "$0") + " · trapos cobrados " + cchP(c.trapos));
   s += cchLinea("Trapos", h(c.trapos_vendidos == null ? "—" : c.trapos_vendidos) + " vendidos · quedan " + h(c.trapos_quedan == null ? "—" : c.trapos_quedan));
-  s += cchLinea("A la caja fuerte", cchP(num(c.billetes) + num(c.monedas)) + (num(c.usd) ? " y US$" + h(num(c.usd)) : ""));
-  s += '</dl><div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button></div>";
-  abrir(s);
+  // (266) un corte anulado ya no tiene nada en la caja fuerte: no se pinta como si lo tuviera
+  s += cchLinea("A la caja fuerte", c.cancelado ? "nada (anulado)" : cchCorteDeposito(c));
+  s += '</dl><div class="pie">' + (c.cancelado ? "" : '<button type="button" class="peligro suave" ' + act("cchCorteAnular", c.folio) + ">Anular este corte…</button>") +
+       '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
+  cchAbrir(s, "cch-cerrar");
+}
+function cchCorteDeposito(c) { return cchP(num(c.billetes) + num(c.monedas)) + (num(c.usd) ? " y US$" + h(num(c.usd)) : ""); }
+// (266, A5) Anular un corte: no habia forma, y una hoja rehecha con otro folio depositaba dos veces.
+function cchCorteAnular(folio) {
+  var c = cchCorteDe(folio), n = 0, i;
+  if (!c || c.cancelado) return;
+  for (i = 0; i < (c.detalle || []).length; i++) if (c.detalle[i].vale) n++;
+  CCH.accion = { folio: folio };
+  cchAbrir("<h2>Anular el corte " + cchF4(folio) + "</h2>" +
+    '<div class="aviso rojo">' + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + " · a la caja fuerte entraron <b>" + cchCorteDeposito(c) + "</b><br>" +
+    "El corte queda en la lista, marcado como anulado. Su depósito sale de la caja fuerte" + (n ? ", y " + (n === 1 ? "su vale queda" : "sus " + n + " vales quedan") + " sin corte" : "") +
+    ". Su folio no se puede volver a usar: la hoja se rehace en un formato nuevo, con otro folio.</div>" +
+    '<div class="campo"><label for="cch-nota">Por qué se anula</label><input id="cch-nota" type="text" maxlength="200" placeholder="Se subió dos veces, la hoja estaba mal…"></div>' +
+    cchPie("Anular el corte", "cchCorteAnularGuardar", true));
+}
+function cchCorteAnularGuardar() {
+  var a = CCH.accion || {}, nota = recortar(document.getElementById("cch-nota").value);
+  if (!nota) { cchErr("Escribe por qué se anula"); return; }
+  cchMandar("/corte-cancelar", { folio: a.folio, nota: nota }, "Corte anulado");
 }
 
 // --- las acciones: contestan {ok:false, error} con palabras, y se pinta en el modal ---
 function cchNumero(id) {   // lo tecleado en una casilla: numero >= 0, null si esta vacia, NaN si no es numero
-  var el = document.getElementById(id), t = el ? recortar(el.value).replace(/[$,\s]/g, "") : "";
+  var el = document.getElementById(id), t = el ? recortar(el.value).replace(/[$\s]/g, "") : "", m;
   if (t === "") return null;
+  // (C-10) Una coma seguida de exactamente dos digitos al final es la decimal (150,50 = 150.5);
+  // cualquier otra coma es de miles (1,500 = 1500). Antes se quitaban todas: 150,50 se guardaba 15050.
+  m = /^(.*),(\d\d)$/.exec(t);
+  t = m ? m[1].replace(/,/g, "") + "." + m[2] : t.replace(/,/g, "");
   var n = Number(t);
   return isNaN(n) || n < 0 ? NaN : n;
 }
 function cchErr(t) { var el = document.getElementById("cch-err"); if (el) { el.hidden = !t; el.textContent = t || ""; } else if (t) toast(t); }
-function cchMandar(ruta, cuerpo, listo) {
-  var b = document.getElementById("cch-ok");
+// La pestaña se vuelve a pedir, pero solo si es la que esta a la vista (no se repinta otra pestaña).
+function cchRefrescar() { CCH.fresco = false; if (VISTA && VISTA.n === "cajachica") render(); }
+// (C-11) `cfg` es la marca del modal que mando (la deja cchAbrir en ACC). Si al llegar la respuesta
+// ese modal ya no es el que esta a la vista (se cancelo, o se abrio otro), NO se cierra el que haya
+// ni se pinta el rechazo dentro de el: se avisa con el toast y se refresca la pestaña.
+function cchMandar(ruta, cuerpo, listo, cfg) {
+  if (cfg === undefined) cfg = ACC;
+  // el boton y el renglon de error son los del modal que manda: si ya no esta a la vista
+  // (segundo envio de cchDescuentoGuardar), no se tocan los del modal que haya
+  var b = !!cfg && ACC === cfg ? document.getElementById("cch-ok") : null;
   if (b) b.disabled = true;
-  cchErr("");
+  if (!!cfg && ACC === cfg) cchErr("");
   accion(ruta, cuerpo).then(function (d) {
+    var mismo = !!cfg && ACC === cfg, mal = !d || d.ok === false;
     if (b) b.disabled = false;
-    if (!d || d.ok === false) { cchErr((d && d.error) || "No se guardó"); return; }
-    cerrar(); toast(listo); CCH.fresco = false; render();
+    if (!mismo) { toast(mal ? "No se guardó: " + ((d && d.error) || "la base no lo aceptó") : listo); cchRefrescar(); return; }
+    if (mal) { cchErr((d && d.error) || "No se guardó"); return; }
+    cerrar(); toast(listo); cchRefrescar();
   }, function (e) {
     if (b) b.disabled = false;
     if (e && e.message === "codigo") return;
-    cchErr("No se guardó: " + (e && e.message ? e.message : "sin conexión"));
+    var t = "No se guardó: " + (e && e.message ? e.message : "sin conexión");
+    if (!!cfg && ACC === cfg) cchErr(t); else { toast(t); cchRefrescar(); }
   });
 }
 function cchPie(texto, fn, peligro) {
@@ -4685,13 +4755,13 @@ function cchPie(texto, fn, peligro) {
 }
 function cchRetiro() {
   var c = (CCH.d && CCH.d.caja) || {};
-  abrir("<h2>Registrar un retiro de la caja fuerte</h2>" +
+  cchAbrir("<h2>Registrar un retiro de la caja fuerte</h2>" +
     '<div class="muted chico-t">Hay ' + cchP(c.pesos) + " y US$" + h(num(c.usd)) + '. <button type="button" class="enlace" ' + act("cchRetiroTodo") + ">Retirar todo</button></div>" +
     '<div class="nom-form"><div class="campo"><label for="cch-pesos">Pesos</label><input id="cch-pesos" type="text" inputmode="decimal" placeholder="0"></div>' +
     '<div class="campo"><label for="cch-usd">Dólares</label><input id="cch-usd" type="text" inputmode="decimal" placeholder="0"></div></div>' +
     '<div class="campo"><label for="cch-que">Para qué</label><select id="cch-que"><option>Pago de nómina</option><option>Depósito al banco</option><option>Cambio de dólares</option><option>Otro</option></select></div>' +
     '<div class="campo"><label for="cch-nota">Nota (opcional)</label><input id="cch-nota" type="text" maxlength="200"></div>' +
-    cchPie("Registrar el retiro", "cchRetiroGuardar"));
+    cchPie("Registrar el retiro", "cchRetiroGuardar"), "cch-pesos");   // el foco va a la casilla, no a "Retirar todo"
 }
 function cchRetiroTodo() {
   var c = (CCH.d && CCH.d.caja) || {};
@@ -4715,7 +4785,7 @@ function cchConteo() {
   for (i = 0; i < CCH_DEN_U.length; i++)
     s += "<tr><td>Billetes de US$" + CCH_DEN_U[i] + '</td><td class="num"><input type="text" inputmode="numeric" id="cch-u' + CCH_DEN_U[i] + '" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tu' + CCH_DEN_U[i] + '">—</td></tr>';
   s += '</table><div id="cch-res" class="aviso">Según los movimientos debe haber ' + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".</div>" + cchPie("Guardar el conteo", "cchConteoGuardar");
-  abrir(s);
+  cchAbrir(s);
 }
 // Lee las casillas del conteo. Devuelve { conteo, pesos, usd, lleno, mal }.
 function cchConteoLeer() {
@@ -4755,15 +4825,15 @@ function cchConteoGuardar() {
 }
 function cchDescuento() {
   var tc = (CCH.d && CCH.d.tc) || {};
-  abrir("<h2>Tipo de cambio de los dólares guardados</h2>" +
+  cchAbrir("<h2>Tipo de cambio de los dólares guardados</h2>" +
     '<div class="muted chico-t">Los dólares de la caja fuerte se valúan al tipo de cambio de mercado menos un descuento, que es lo que de verdad pagan en la calle. Hoy: mercado ' +
     (tc.mercado != null ? cchDos(tc.mercado) : "—") + " − " + cchDos(tc.descuento) + ".</div>" +
     '<div class="campo"><label for="cch-desc">Cuántos pesos se le restan al tipo de cambio de mercado</label><input id="cch-desc" type="text" inputmode="decimal" value="' + cchDos(tc.descuento) + '"></div>' +
-    '<div class="campo"><label for="cch-fijo">Tipo de cambio fijo (déjalo vacío para usar el de mercado)</label><input id="cch-fijo" type="text" inputmode="decimal" value="' + (tc.manual != null ? cchDos(tc.manual) : "") + '" placeholder="automático"></div>' +
+    '<div class="campo"><label for="cch-fijo">Tipo de cambio fijo (déjalo vacío para usar el de mercado)</label><input id="cch-fijo" type="text" inputmode="decimal" value="' + (tc.manual != null ? cchTcTxt(tc.manual) : "") + '" placeholder="automático"></div>' +
     cchPie("Guardar", "cchDescuentoGuardar"));
 }
 function cchDescuentoGuardar() {
-  var tc = (CCH.d && CCH.d.tc) || {}, de = cchNumero("cch-desc"), fijo = cchNumero("cch-fijo"), b = document.getElementById("cch-ok");
+  var tc = (CCH.d && CCH.d.tc) || {}, de = cchNumero("cch-desc"), fijo = cchNumero("cch-fijo"), b = document.getElementById("cch-ok"), cfg = ACC;
   if (de === null || isNaN(de)) { cchErr("Escribe el descuento en pesos (por ejemplo 0.90)"); return; }
   if (fijo !== null && isNaN(fijo)) { cchErr("El tipo de cambio fijo no es un número"); return; }
   var cambiaDesc = Math.abs(de - num(tc.descuento)) > 0.0001, cambiaFijo = (fijo === null) !== (tc.manual == null) || (fijo !== null && Math.abs(fijo - num(tc.manual)) > 0.00001);
@@ -4772,10 +4842,15 @@ function cchDescuentoGuardar() {
     if (b) b.disabled = true;
     cchErr("");
     accion("/caja-parametro", { clave: "descuento", valor: de }).then(function (d) {
+      var mismo = !!cfg && ACC === cfg;   // (C-11) la misma marca viaja al segundo envio
       if (b) b.disabled = false;
-      if (!d || d.ok === false) { cchErr((d && d.error) || "No se guardó"); return; }
-      cchMandar("/caja-parametro", { clave: "tc_manual", valor: fijo }, "Tipo de cambio guardado");
-    }, function (e) { if (b) b.disabled = false; if (e && e.message === "codigo") return; cchErr("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+      if (!d || d.ok === false) { if (mismo) cchErr((d && d.error) || "No se guardó"); else { toast("No se guardó: " + ((d && d.error) || "la base no lo aceptó")); cchRefrescar(); } return; }
+      cchMandar("/caja-parametro", { clave: "tc_manual", valor: fijo }, "Tipo de cambio guardado", cfg);
+    }, function (e) {
+      if (b) b.disabled = false; if (e && e.message === "codigo") return;
+      var t = "No se guardó: " + (e && e.message ? e.message : "sin conexión");
+      if (!!cfg && ACC === cfg) cchErr(t); else { toast(t); cchRefrescar(); }
+    });
     return;
   }
   if (cambiaDesc) cchMandar("/caja-parametro", { clave: "descuento", valor: de }, "Descuento guardado");
@@ -4783,7 +4858,7 @@ function cchDescuentoGuardar() {
 }
 function cchFolioCancelar(clase, folio) {
   CCH.accion = { clase: clase, folio: folio };
-  abrir("<h2>Marcar como cancelado: " + (clase === "corte" ? "corte " + cchF4(folio) : "vale " + h(folio)) + "</h2>" +
+  cchAbrir("<h2>Marcar como cancelado: " + (clase === "corte" ? "corte " + cchF4(folio) : "vale " + h(folio)) + "</h2>" +
     '<div class="muted chico-t">Es para un folio que se echó a perder y nunca se va a subir. Deja de salir en «Folios que faltan». Si después alguien lo sube, se registra normal.</div>' +
     '<div class="campo"><label for="cch-nota">Qué pasó con ese folio</label><input id="cch-nota" type="text" maxlength="200" placeholder="Se rompió, se manchó, se llenó mal…"></div>' +
     cchPie("Marcar cancelado", "cchFolioCancelarGuardar"));
@@ -4798,7 +4873,7 @@ function cchValeCancelar(folio) {
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
   CCH.accion = { folio: folio };
-  abrir("<h2>Cancelar el vale " + h(folio) + "</h2>" +
+  cchAbrir("<h2>Cancelar el vale " + h(folio) + "</h2>" +
     '<div class="aviso rojo">' + cchTipo(v.tipo) + " · " + h(cchDeQue(v)) + " · <b>" + cchP(v.monto) + "</b><br>" +
     (nomina && v.en_nomina ? "Sale de la nómina: ya no se le descuenta al empleado. " : "") +
     "El vale queda en la lista, marcado como cancelado, y su folio no se puede volver a usar. El dinero de la caja fuerte no se mueve.</div>" +
@@ -4849,7 +4924,8 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   // Caja chica (262)
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
   cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
-  cchFolioCancelar: cchFolioCancelar, cchFolioCancelarGuardar: cchFolioCancelarGuardar, cchValeCancelar: cchValeCancelar, cchValeCancelarGuardar: cchValeCancelarGuardar };
+  cchFolioCancelar: cchFolioCancelar, cchFolioCancelarGuardar: cchFolioCancelarGuardar, cchValeCancelar: cchValeCancelar, cchValeCancelarGuardar: cchValeCancelarGuardar,
+  cchCorteAnular: cchCorteAnular, cchCorteAnularGuardar: cchCorteAnularGuardar };
 function despachar(e, tipoEvento) {
   var el = e.target.closest("[data-act]"); if (!el) return;
   var esperado = el.getAttribute("data-on") || "click"; if (esperado !== tipoEvento) return;

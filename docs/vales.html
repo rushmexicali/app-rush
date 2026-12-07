@@ -20,6 +20,9 @@
     algunos Android recarga la pagina al volver, y a media hoja de corte eso
     seria perder todo lo corregido.
   - No esta en sw.js: se ve al recargar.
+  - pruebas/vales-telefono.sh EJECUTA este script (con un fetch falso que se
+    contesta a mano) y toca sus botones: correrlo despues de cualquier cambio.
+    Por eso las casillas y los pedazos que se retocan llevan id.
 -->
 <style>
   :root {
@@ -88,11 +91,15 @@ var NIP = "";
 try { NIP = localStorage.getItem("rush_vales_nip") || ""; } catch (e) {}
 
 var INI = null;        // lo que contesto /vales-inicio (quien, personas, vales y cortes de hoy)
+var INI_EN = 0;        // cuando llego INI, por el reloj del telefono: solo para saber si ya esta viejo
 var VA = null;         // el vale que se esta confirmando: { vale, lectura, notas, candidatos, empleado_leido, duda, rev, foto, original, paraCorte }
 var CO = null;         // el corte que se esta confirmando: { corte, lectura, notas, dudas, rev, foto, abierto }
 var PASO = 0;          // cada consulta de revision lleva su numero: una respuesta vieja no pisa a una nueva
 var ENVIANDO = false;
 var FOTO_PARA = null;  // "vale" | "corte": para quien es la foto que se esta tomando
+var EN = "";           // la pantalla que se ve: "inicio" | "vale" | "corte" | "" (cualquier otra). Una respuesta
+                       // que llega tarde solo pinta si la suya sigue a la vista (auditoria del 6/dic, C-7).
+var REFRESCANDO = false;
 
 /* ============================ utilerias ============================ */
 function $(id) { return document.getElementById(id); }
@@ -109,13 +116,27 @@ function p(n) {
   for (i = 0; i < ent.length; i++) { if (i > 0 && (ent.length - i) % 3 === 0) out += ","; out += ent.charAt(i); }
   return (neg ? "-$" : "$") + out + (dec === "00" ? "" : "." + dec);
 }
-function f4(n) { return n === null || n === undefined || n === "" ? "sin folio" : ("000" + n).slice(-4); }
+// Solo rellena con ceros hasta cuatro cifras: un folio de cinco sale completo.
+function f4(n) {
+  if (n === null || n === undefined || n === "") return "sin folio";
+  var t = String(n);
+  while (t.length < 4) t = "0" + t;
+  return t;
+}
+// Una coma seguida de exactamente dos digitos al final es decimal (150,50);
+// cualquier otra coma es de miles (1,500). Antes se quitaban todas a ciegas y
+// 150,50 se guardaba como 15050 (auditoria del 6/dic, C-10).
 function num(v) {
   if (v === null || v === undefined) return null;
-  var t = String(v).replace(/[$,\s]/g, "");
+  var t = String(v).replace(/[$\s]/g, "").replace(/,(\d\d)$/, ".$1").replace(/,/g, "");
   if (t === "") return null;
   var x = Number(t);
   return isNaN(x) || x < 0 ? null : x;
+}
+// Punto final solo si el texto no trae ya el suyo ("...intenta otra vez..").
+function punto(t) {
+  t = t === null || t === undefined ? "" : String(t);
+  return t === "" || /[.!?]\s*$/.test(t) ? t : t + ".";
 }
 function TIPO(t) { return t === "adelanto" ? "Adelanto de nómina" : t === "prestamo" ? "Préstamo" : t === "gasto" ? "Gasto o compra" : t === "otro" ? "Otro" : "—"; }
 var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -132,7 +153,49 @@ function dudaTxt(t) { return String(t).replace(/^[a-z_]+/, function (m) { return
 function cab() {
   return '<div class="tcab"><span class="marca">RUSH</span>' + (INI && INI.quien ? '<span class="quien">Caja · ' + esc(INI.quien) + "</span>" : "") + "</div>";
 }
-function pant(h) { $("pant").innerHTML = cab() + h; window.scrollTo(0, 0); }
+// Una pantalla NUEVA: empieza arriba. (Quien la pinta dice despues cual es, en EN.)
+function pant(h) { EN = ""; $("pant").innerHTML = cab() + h; window.scrollTo(0, 0); }
+
+/* Repintar la MISMA pantalla sin pelearse con quien corrige (auditoria del 6/dic, C-9).
+   Antes cada casilla corregida repintaba todo dos veces, subia al principio y
+   destruia la casilla en uso. Ahora:
+   - al empezar una revision y al llegar su respuesta, si hay una casilla de
+     texto en uso, solo se retocan los pedazos que cambian (retocarVale /
+     retocarCorte): las casillas no se tocan, ni el teclado del telefono;
+   - cuando si hay que pintar todo (cambio la forma de la pantalla), repintar()
+     conserva el desplazamiento y le devuelve a la casilla en uso el cursor y lo
+     que llevaba tecleado sin mandar. Misma idea que nomTecleando / nomReponer
+     de la Nomina del panel. */
+function casillaEnUso() {
+  var el = null;
+  try { el = document.activeElement; } catch (e) { el = null; }
+  if (!el || !el.id || el.id === "cam" || (el.tagName !== "INPUT" && el.tagName !== "SELECT") || $(el.id) !== el) return null;
+  return el;
+}
+function tecleando() { var el = casillaEnUso(); return !!el && el.tagName === "INPUT"; }
+// Una casilla repuesta con texto sin mandar ya no dispara "change" sola si la
+// cajera sale de ella sin teclear mas: se dispara aqui, al salir, una vez.
+function avisarAlSalir(el) {
+  var hecho = false;
+  if (!el.addEventListener) return;
+  el.addEventListener("change", function () { hecho = true; });
+  el.addEventListener("blur", function () {
+    if (hecho || el.value === el.defaultValue) return;
+    hecho = true;
+    try { el.dispatchEvent(new Event("change")); } catch (e) {}
+  });
+}
+function repintar(h) {
+  var y = 0, el = casillaEnUso(), t = null;
+  if (el) t = { id: el.id, v: el.value, sucio: el.tagName === "INPUT" && el.defaultValue !== undefined && el.value !== el.defaultValue };
+  try { y = window.pageYOffset || 0; } catch (e) { y = 0; }
+  $("pant").innerHTML = cab() + h;
+  try { window.scrollTo(0, y); } catch (e2) {}
+  if (!t) return;
+  el = $(t.id);
+  if (!el || el.disabled) return;
+  try { if (t.sucio) { el.value = t.v; avisarAlSalir(el); } el.focus(); } catch (e3) {}
+}
 function leyendo(texto, foto) {
   pant((foto ? '<img class="mini" alt="" src="' + foto + '">' : "") +
        '<div class="centro"><div class="gira"></div><div class="tit">' + esc(texto) + '</div><div class="muted">Unos segundos…</div></div>');
@@ -143,9 +206,20 @@ function fallo(texto, volver) {
 }
 
 /* Toda llamada pasa por aqui. Devuelve una promesa con el JSON; un error del
-   servidor (o de la plataforma, que no trae `ok`) se vuelve un rechazo con texto. */
+   servidor (o de la plataforma, que no trae `ok`) se vuelve un rechazo con texto.
+   El rechazo lleva `duda` cuando NO se sabe si el servidor alcanzo a hacer lo
+   pedido (sin red, corte de tiempo, respuesta que no es la nuestra): quien
+   guarda lo usa para preguntar antes de decir "no se guardo" (C-1, C-2).
+   El reloj sigue hasta terminar de LEER el cuerpo: si llegan las cabeceras y el
+   cuerpo se queda colgado, tambien corta. */
+function errorDe(texto, duda) { var x = new Error(texto); x.message = texto; x.duda = !!duda; return x; }
 function llamar(ruta, cuerpo, segundos) {
   var corte = null, reloj = null, op = { headers: { "x-codigo": NIP } };
+  function sinReloj() { if (reloj) { clearTimeout(reloj); reloj = null; } }
+  function caida(e) {
+    sinReloj();
+    throw errorDe(e && e.name === "AbortError" ? "Tardó demasiado. Revisa tu internet e intenta otra vez." : "Sin conexión. Revisa tu internet e intenta otra vez.", true);
+  }
   if (typeof AbortController !== "undefined") {
     corte = new AbortController(); op.signal = corte.signal;
     reloj = setTimeout(function () { corte.abort(); }, (segundos || 25) * 1000);
@@ -154,27 +228,26 @@ function llamar(ruta, cuerpo, segundos) {
     op.method = "POST"; op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo);
   }
   return fetch(API + ruta, op).then(function (r) {
-    if (reloj) clearTimeout(reloj);
     return r.text().then(function (t) {
       var d = null;
+      sinReloj();
       try { d = JSON.parse(t); } catch (e) { d = null; }
-      if (r.status === 401) { salir("Ese NIP no es correcto"); throw new Error("NIP"); }
-      if (r.status === 403) throw new Error("Tu usuario no tiene permiso para subir vales. Pídele al dueño que te lo dé en el panel.");
-      if (!d || typeof d !== "object") throw new Error("El servidor no contestó bien (" + r.status + ")");
-      if (d.ok === false || (!r.ok && d.ok !== true)) throw new Error(d.error || d.message || ("Error " + r.status));
+      if (r.status === 401) { salir("Ese NIP no es correcto"); throw errorDe("NIP", false); }
+      if (r.status === 403) throw errorDe("Tu usuario no tiene permiso para subir vales. Pídele al dueño que te lo dé en el panel.", false);
+      if (!d || typeof d !== "object") throw errorDe("El servidor no contestó bien (" + r.status + ")", true);
+      if (d.ok === false || (!r.ok && d.ok !== true)) throw errorDe(d.error || d.message || ("Error " + r.status), d.ok !== false);
       return d;
-    });
-  }, function (e) {
-    if (reloj) clearTimeout(reloj);
-    throw new Error(e && e.name === "AbortError" ? "Tardó demasiado. Revisa tu internet e intenta otra vez." : "Sin conexión. Revisa tu internet e intenta otra vez.");
-  });
+    }, caida);
+  }, caida);
 }
 
 /* ============================ entrada ============================ */
-function pedirNip(texto) {
+// `reintento`: fallo la red con un NIP ya puesto; se ofrece intentar otra vez ademas de pedirlo.
+function pedirNip(texto, reintento) {
   INI = null;
   pant('<div class="tit" style="margin-top:24px">Vales y corte de caja</div>' +
        (texto ? '<div class="aviso r">' + esc(texto) + "</div>" : "") +
+       (reintento && NIP ? '<button class="grande" onclick="cargarInicio(true)">Intentar otra vez</button>' : "") +
        '<div class="muted" style="margin-bottom:10px">Escribe tu NIP</div>' +
        '<input id="nip" type="password" inputmode="numeric" autocomplete="off" maxlength="8" onkeydown="if(event.keyCode===13)entrar()">' +
        '<button class="grande b-azul" onclick="entrar()">Entrar</button>');
@@ -190,16 +263,17 @@ function salir(texto) {
   try { localStorage.removeItem("rush_vales_nip"); localStorage.removeItem("rush_vales_corte"); } catch (e) {}
   pedirNip(texto || "");
 }
+function ponIni(d) { INI = d; INI_EN = new Date().getTime(); }
 function cargarInicio(alEntrar) {
   pant('<div class="centro"><div class="gira"></div><div class="muted">Entrando…</div></div>');
   llamar("/vales-inicio").then(function (d) {
-    INI = d;
+    ponIni(d);
     try { localStorage.setItem("rush_vales_nip", NIP); } catch (e) {}
     if (alEntrar && recuperarCorte()) return;
     inicio();
   }, function (e) {
     if (e.message === "NIP") return;
-    if (!INI) { pedirNip(e.message); return; }
+    if (!INI) { pedirNip(e.message, e.duda); return; }
     inicio();
   });
 }
@@ -221,9 +295,27 @@ function inicio() {
          (vs[i].corte ? ' <span class="muted">· corte ' + f4(vs[i].corte) + "</span>" : "") + '</span><span class="va">' + p(vs[i].monto) + "</span></div>";
   h += '</div><div class="pie"><button onclick="if(confirm(\'¿Salir de tu sesión en este teléfono?\'))salir()">Salir</button></div>';
   pant(h);
+  EN = "inicio";
 }
 function refrescarInicio(luego) {
-  llamar("/vales-inicio").then(function (d) { INI = d; if (luego) luego(); }, function () { if (luego) luego(); });
+  llamar("/vales-inicio").then(function (d) { ponIni(d); if (luego) luego(); }, function () { if (luego) luego(); });
+}
+// "Terminar" y "Entendido": el inicio se pinta de inmediato con lo que hay y se
+// refresca detras. La respuesta solo repinta si el inicio sigue a la vista: si
+// ya se esta subiendo otro vale, no lo borra (C-7).
+function terminar() {
+  inicio();
+  refrescarInicio(function () { if (EN === "inicio") inicio(); });
+}
+/* La pagina puede quedar viva de un dia a otro. Al volver al frente, si lo que
+   contesto /vales-inicio tiene mas de unos minutos y no hay un vale ni un corte
+   en pantalla, se pide otra vez: "hoy", los vales de hoy y el corte de hoy
+   dejan de ser los de ayer (C-4). */
+function alVolver() {
+  if (document.hidden || !INI || VA || CO || ENVIANDO || REFRESCANDO) return;
+  if (new Date().getTime() - INI_EN < 5 * 60 * 1000) return;
+  REFRESCANDO = true;
+  refrescarInicio(function () { REFRESCANDO = false; if (EN === "inicio") inicio(); });
 }
 
 /* ============================ la foto ============================ */
@@ -240,7 +332,7 @@ function achicar(archivo, lado, calidad, listo, mal) {
   lector.onerror = function () { mal("No se pudo abrir la foto"); };
   lector.onload = function () {
     var img = new Image();
-    img.onerror = function () { mal("Ese archivo no es una foto"); };
+    img.onerror = function () { mal("No se pudo abrir la foto. Tómala otra vez con la cámara."); };
     img.onload = function () {
       var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, lado / Math.max(w, h));
       var cv = document.createElement("canvas");
@@ -258,7 +350,8 @@ function achicar(archivo, lado, calidad, listo, mal) {
 function fotoElegida() {
   var c = $("cam"), a = c.files && c.files[0], para = FOTO_PARA;
   if (!a) return;
-  var volver = para === "vale" && VA && VA.paraCorte ? "pintarCorte()" : (para === "valeDelCorte" ? "pintarCorte()" : "inicio()");
+  // Si hay un corte en curso (su foto otra vez, o un vale pedido desde el), "Volver" regresa a el (C-8).
+  var volver = CO && (para === "corte" || para === "valeDelCorte" || (VA && VA.paraCorte)) ? "alCorte()" : "inicio()";
   leyendo("Preparando la foto…", null);
   achicar(a, para === "corte" ? 2000 : 1600, para === "corte" ? 0.78 : 0.72, function (url) {
     if (para === "corte") leerCorte(url); else leerVale(url, para === "valeDelCorte");
@@ -266,19 +359,32 @@ function fotoElegida() {
 }
 
 /* ============================ vale ============================ */
+/* Un vale sin fecha leida toma la que uso el SERVIDOR al revisar (hoy, en hora de
+   Tijuana), nunca un "hoy" guardado en el telefono, que puede ser de ayer (C-4).
+   Y lo que lleno el servidor no cuenta como correccion de la cajera. */
+function fechaPorOmision(V, rev) {
+  var o;
+  if (V.vale.fecha || V.tocoFecha || !rev || !rev.fecha) return false;
+  V.vale.fecha = rev.fecha;
+  if (V.original) { o = JSON.parse(V.original); if (!o.fecha) { o.fecha = rev.fecha; V.original = JSON.stringify(o); } }
+  return true;
+}
 function leerVale(url, paraCorte) {
   var esperado = paraCorte && CO ? CO.folioPedido : null;
   leyendo("Leyendo el vale…", url);
   llamar("/vale-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
+    var dm = d.duda_monto || [], duda = [], i;
+    // Solo los montos que si son un monto: un boton "—" no le sirve a nadie.
+    for (i = 0; i < dm.length; i++) if (dm[i] !== null && dm[i] !== undefined && Number(dm[i]) > 0) duda.push(Number(dm[i]));
     VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
-           empleado_leido: d.empleado_leido || null, duda: d.duda_monto || null, rev: d.revision || null,
+           empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
            foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido };
+    fechaPorOmision(VA, VA.rev);
     VA.original = JSON.stringify(VA.vale);
-    if (!VA.vale.fecha && INI) VA.vale.fecha = INI.hoy;
     if (!VA.rev) revisarVale(); else confirmarVale();
   }, function (e) {
     if (e.message === "NIP") return;
-    fallo(e.message, paraCorte ? "pintarCorte()" : "inicio()");
+    fallo(e.message, paraCorte && CO ? "alCorte()" : "inicio()");
   });
 }
 function opciones(lista, elegido) {
@@ -287,91 +393,159 @@ function opciones(lista, elegido) {
     h += '<option value="' + esc(lista[i][0]) + '"' + (String(lista[i][0]) === String(elegido === null || elegido === undefined ? "" : elegido) ? " selected" : "") + ">" + esc(lista[i][1]) + "</option>";
   return h;
 }
-function confirmarVale() {
-  var V = VA, v = V.vale, r = V.rev || {}, h, i, ops, nomina = v.tipo === "adelanto" || v.tipo === "prestamo", avisos = r.avisos || [];
+/* Los dos pedazos del vale que cambian con cada revision. Van aparte para
+   poder retocarlos sin repintar las casillas (C-9). */
+function valePideHTML(V) {
+  var v = V.vale;
+  if (V.esperado && v.folio && Number(v.folio) !== Number(V.esperado))
+    return '<div class="aviso a"><b>El corte pide el vale ' + esc(V.esperado) + "</b> y éste es el " + esc(v.folio) + ". Revisa el folio o toma la foto del otro.</div>";
+  return "";
+}
+function valeAbajoHTML(V) {
+  var r = V.rev || {}, avisos = r.avisos || [], n = V.noGuardo, h = "", i;
+  if (V.duda) {
+    h += '<div class="aviso a"><b>No estoy seguro del monto.</b> ¿Cuál es?<div class="dos">';
+    for (i = 0; i < V.duda.length; i++) h += '<button onclick="eligeMonto(' + Number(V.duda[i]) + ')">' + p(V.duda[i]) + "</button>";
+    h += "</div></div>";
+  }
+  for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
+  if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
+  else if (r.fallo) {
+    // La revision no llego (sin red, tardo demasiado): siempre hay como reintentar (C-1).
+    h += '<div class="aviso r">';
+    if (n && n.duda) h += "<b>No sé si el vale quedó guardado.</b> Revisa tu internet y toca «Intentar otra vez».";
+    else h += (n ? "<b>No se pudo guardar.</b> " + esc(punto(n.motivo)) + " " : "") + (n && n.motivo === r.fallo ? "" : "<b>" + esc(punto(r.fallo)) + "</b>");
+    h += '<button onclick="revisarVale()">Intentar otra vez</button></div>';
+  } else {
+    if (n) h += '<div class="aviso r"><b>No se pudo guardar.</b> ' + esc(punto(n.motivo)) + "</div>";
+    if (r.bloquea) h += '<div class="aviso r"><b>' + esc(punto(r.bloquea)) + "</b></div>";
+    else if (r.nomina)
+      h += '<div class="aviso v">Entra a la nómina: a <b>' + esc(r.nomina.persona) + "</b> se le descuentan <b>" + p(r.nomina.descuento) + "</b> el martes " + diaTxt(r.nomina.martes) + ".</div>";
+  }
+  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || r.fallo || V.duda || !V.rev ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
+  return h;
+}
+// `misma`: es la misma pantalla que ya se ve (no sube al principio ni pierde la casilla en uso).
+function confirmarVale(misma) {
+  var V = VA, v = V.vale, r = V.rev || {}, h, i, ops, nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
+  misma = misma && EN === "vale";
   if (r.repetido) {
-    pant('<img class="mini" alt="" src="' + V.foto + '"><div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
-         '<div class="caja"><div class="fila"><span class="et">¿Leí mal el folio?</span><input class="num" inputmode="numeric" value="' + esc(v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div></div>' +
-         '<button class="grande" onclick="' + (V.paraCorte ? "pintarCorte()" : "inicio()") + '">Entendido</button>');
+    h = '<img class="mini" alt="" src="' + V.foto + '"><div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
+        '<div class="caja"><div class="fila"><span class="et">¿Leí mal el folio?</span><input id="v-folio" class="num" inputmode="numeric" value="' + esc(v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div></div>' +
+        '<button class="grande" onclick="entendido()">Entendido</button>';
+    if (misma) repintar(h); else pant(h);
+    V.forma = "repetido"; EN = "vale";
     return;
   }
   h = '<img class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">';
   h += '<div class="tit">' + (V.leido ? "¿Leí bien el vale?" : "Escribe los datos del vale") + "</div>";
   for (i = 0; i < V.notas.length; i++) h += '<div class="aviso a">' + esc(V.notas[i]) + "</div>";
-  if (V.esperado && v.folio && Number(v.folio) !== Number(V.esperado))
-    h += '<div class="aviso a"><b>El corte pide el vale ' + esc(V.esperado) + "</b> y éste es el " + esc(v.folio) + ". Revisa el folio o toma la foto del otro.</div>";
+  h += '<div id="v-pide">' + valePideHTML(V) + "</div>";
   h += '<div class="caja">';
-  h += '<div class="fila"><span class="et">Folio</span><input class="num" inputmode="numeric" value="' + esc(v.folio === null || v.folio === undefined ? "" : v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div>';
-  h += '<div class="fila"><span class="et">Qué es</span><select onchange="cambioVale(\'tipo\',this.value)">' +
+  h += '<div class="fila"><span class="et">Folio</span><input id="v-folio" class="num" inputmode="numeric" value="' + esc(v.folio === null || v.folio === undefined ? "" : v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div>';
+  h += '<div class="fila"><span class="et">Qué es</span><select id="v-tipo" onchange="cambioVale(\'tipo\',this.value)">' +
        opciones([["", "— elige —"], ["adelanto", "Adelanto de nómina"], ["prestamo", "Préstamo"], ["gasto", "Gasto o compra"], ["otro", "Otro"]], v.tipo) + "</select></div>";
   if (nomina) {
     ops = [["", "— elige —"]];
     for (i = 0; i < (INI.personas || []).length; i++) ops.push([INI.personas[i].id, INI.personas[i].nombre]);
-    h += '<div class="fila"><span class="et">Empleado</span><select onchange="cambioVale(\'persona\',this.value)">' + opciones(ops, v.persona) + "</select></div>";
+    h += '<div class="fila"><span class="et">Empleado</span><select id="v-persona" onchange="cambioVale(\'persona\',this.value)">' + opciones(ops, v.persona) + "</select></div>";
     if (V.empleado_leido && !v.persona) h += '<div class="fila"><span class="et" style="font-size:13px">En el vale dice: «' + esc(V.empleado_leido) + "»</span></div>";
   } else if (v.tipo === "gasto" || v.tipo === "otro") {
-    h += '<div class="fila"><span class="et">De qué</span><select onchange="cambioVale(\'categoria\',this.value)">' +
+    h += '<div class="fila"><span class="et">De qué</span><select id="v-categoria" onchange="cambioVale(\'categoria\',this.value)">' +
          opciones([["insumos", "Insumos"], ["refacciones", "Refacciones"], ["otro", "Otro"]], v.categoria || "otro") + "</select></div>";
-    h += '<div class="fila"><span class="et">Qué fue</span><input class="ancho" maxlength="300" value="' + esc(v.concepto || "") + '" onchange="cambioVale(\'concepto\',this.value)"></div>';
+    h += '<div class="fila"><span class="et">Qué fue</span><input id="v-concepto" class="ancho" maxlength="300" value="' + esc(v.concepto || "") + '" onchange="cambioVale(\'concepto\',this.value)"></div>';
   }
-  h += '<div class="fila"><span class="et">Monto</span><input class="num" inputmode="decimal" value="' + esc(v.monto === null || v.monto === undefined ? "" : v.monto) + '" onchange="cambioVale(\'monto\',this.value)"></div>';
-  h += '<div class="fila"><span class="et">Fecha</span><input type="date" value="' + esc(v.fecha || "") + '" onchange="cambioVale(\'fecha\',this.value)"></div>';
+  h += '<div class="fila"><span class="et">Monto</span><input id="v-monto" class="num" inputmode="decimal" value="' + esc(v.monto === null || v.monto === undefined ? "" : v.monto) + '" onchange="cambioVale(\'monto\',this.value)"></div>';
+  h += '<div class="fila"><span class="et">Fecha</span><input id="v-fecha" type="date" value="' + esc(v.fecha || "") + '" onchange="cambioVale(\'fecha\',this.value)"></div>';
   if (V.leido) h += '<div class="fila"><span class="et">Firmas</span><span class="va">' + (v.firma_recibe ? "recibe ✓" : "recibe ✗") + " · " + (v.firma_autoriza ? "autoriza ✓" : "autoriza ✗") + "</span></div>";
   h += "</div>";
-
-  if (V.duda)
-    h += '<div class="aviso a"><b>No estoy seguro del monto.</b> ¿Cuál es?<div class="dos">' +
-         '<button onclick="eligeMonto(' + Number(V.duda[0]) + ')">' + p(V.duda[0]) + '</button><button onclick="eligeMonto(' + Number(V.duda[1]) + ')">' + p(V.duda[1]) + "</button></div></div>";
-  for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
-  if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
-  else if (r.bloquea) h += '<div class="aviso r"><b>' + esc(r.bloquea) + ".</b></div>";
-  else if (r.nomina)
-    h += '<div class="aviso v">Entra a la nómina: a <b>' + esc(r.nomina.persona) + "</b> se le descuentan <b>" + p(r.nomina.descuento) + "</b> el martes " + diaTxt(r.nomina.martes) + ".</div>";
-
-  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || V.duda || !V.rev ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
+  h += '<div id="v-abajo">' + valeAbajoHTML(V) + "</div>";
   h += '<button class="grande b-liso" onclick="tomar(\'' + (V.paraCorte ? "valeDelCorte" : "vale") + '\')">Tomar otra foto</button>';
-  h += '<button class="grande b-liso" onclick="' + (V.paraCorte ? "pintarCorte()" : "inicio()") + '">Cancelar</button>';
-  pant(h);
+  h += '<button class="grande b-liso" onclick="dejarVale()">Cancelar</button>';
+  if (misma) repintar(h); else pant(h);
+  V.forma = "normal"; EN = "vale";
+}
+// Solo los pedazos que cambian; si la pantalla tiene otra forma, se pinta entera.
+function retocarVale() {
+  var V = VA, a = $("v-pide"), b = $("v-abajo");
+  if (!a || !b || V.forma !== "normal" || (V.rev || {}).repetido) { confirmarVale(true); return; }
+  a.innerHTML = valePideHTML(V); b.innerHTML = valeAbajoHTML(V);
 }
 function cambioVale(campo, valor) {
   var v = VA.vale;
   if (campo === "folio" || campo === "monto" || campo === "persona") v[campo] = num(valor);
   else v[campo] = valor === "" ? null : valor;
   if (campo === "monto") VA.duda = null;
+  if (campo === "fecha") VA.tocoFecha = true;
   if (campo === "tipo") { if (valor === "gasto" || valor === "otro") { v.persona = null; if (!v.categoria) v.categoria = "otro"; } }
-  revisarVale();
+  VA.noGuardo = null;
+  revisarVale(campo === "tipo" || campo === "persona");   // estos dos cambian las casillas que hay
 }
-function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(); }
-function revisarVale() {
+function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(true); }
+// Cancelar: el vale se suelta ANTES de volver, para que su revision en vuelo no
+// reaparezca encima del corte (C-7).
+function dejarVale() {
+  var V = VA;
+  VA = null;
+  if (V && V.paraCorte && CO) alCorte(); else inicio();
+}
+// Salir de "Este vale ya está registrado": el inicio se vuelve a pedir, para que
+// "Tus vales de hoy" lo muestre (C-1).
+function entendido() {
+  var V = VA;
+  VA = null;
+  if (V && V.paraCorte && CO) volverAlCorte(); else terminar();
+}
+function revisarVale(entera) {
   var mi = ++PASO, V = VA;
-  V.revisando = true; confirmarVale();
+  V.revisando = true;
+  if (entera || EN !== "vale") confirmarVale(true); else retocarVale();
   llamar("/vale-revisar", { vale: V.vale }).then(function (d) {
+    var llena;
     if (mi !== PASO || VA !== V) return;
-    V.revisando = false; V.rev = d; confirmarVale();
+    V.revisando = false; V.rev = d;
+    // Se intento guardar y la respuesta se perdio: si la base dice que ESE vale ya
+    // lo subio esta misma cajera hoy, con el mismo tipo y monto, si quedo (C-1).
+    if (d.repetido && d.ya_guardado && V.intento !== undefined && V.intento !== null && Number(V.intento) === Number(V.vale.folio)) {
+      valeGuardado(V, { folio: d.folio || V.vale.folio, mensaje: d.mensaje });
+      return;
+    }
+    llena = fechaPorOmision(V, d);
+    if (EN !== "vale") return;
+    if (!llena && tecleando()) retocarVale(); else confirmarVale(true);
   }, function (e) {
     if (mi !== PASO || VA !== V || e.message === "NIP") return;
-    V.revisando = false; V.rev = { bloquea: e.message, avisos: [] }; confirmarVale();
+    V.revisando = false; V.rev = { fallo: e.message, avisos: [] };
+    if (EN !== "vale") return;
+    if (tecleando()) retocarVale(); else confirmarVale(true);
   });
 }
+function valeGuardado(V, d) {
+  var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") + "</div>";
+  h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
+                   : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button><button class="grande" onclick="terminar()">Terminar</button>';
+  VA = null;
+  pant(h);
+  if (!V.paraCorte) refrescarInicio(null);
+}
 function guardarVale() {
-  if (ENVIANDO) return;
-  var V = VA, cuerpo = JSON.parse(JSON.stringify(V.vale));
+  var V = VA, cuerpo;
+  if (ENVIANDO || !V || V.revisando || V.duda || !V.rev || V.rev.bloquea || V.rev.fallo) return;
+  cuerpo = JSON.parse(JSON.stringify(V.vale));
   cuerpo.lectura = V.lectura;
   cuerpo.corregido = !V.leido || JSON.stringify(V.vale) !== V.original;
-  ENVIANDO = true;
+  ENVIANDO = true; V.noGuardo = null;
   leyendo("Guardando el vale…", null);
   llamar("/vale-guardar", { vale: cuerpo }).then(function (d) {
     ENVIANDO = false;
-    var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") + "</div>";
-    h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
-                     : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button><button class="grande" onclick="refrescarInicio(inicio)">Terminar</button>';
-    VA = null;
-    pant(h);
-    if (!V.paraCorte) refrescarInicio(null);
+    valeGuardado(V, d);
   }, function (e) {
     ENVIANDO = false;
     if (e.message === "NIP") return;
-    V.rev = { bloquea: e.message, avisos: [] }; V.revisando = false; VA = V; confirmarVale();
+    // No se dice "no se guardo" a ciegas: se pregunta. Si la respuesta se perdio
+    // y el vale si quedo, la revision lo dice (`ya_guardado`) y se trata como guardado.
+    VA = V; V.intento = V.vale.folio; V.noGuardo = { motivo: e.message, duda: !!e.duda };
+    revisarVale(true);
   });
 }
 
@@ -379,17 +553,22 @@ function guardarVale() {
 function guardarBorrador() {
   try {
     if (!CO) { localStorage.removeItem("rush_vales_corte"); return; }
-    localStorage.setItem("rush_vales_corte", JSON.stringify({ en: new Date().getTime(), corte: CO.corte, lectura: CO.lectura, notas: CO.notas, dudas: CO.dudas, leido: CO.leido }));
+    // `de`: de quien es el borrador. Con otro NIP no se retoma (C-6).
+    localStorage.setItem("rush_vales_corte", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null, corte: CO.corte, lectura: CO.lectura, notas: CO.notas, dudas: CO.dudas, leido: CO.leido }));
   } catch (e) {}
 }
 /* Un corte a medias de hace menos de 3 horas se retoma al entrar (sin la foto,
-   que ya esta guardada en el servidor). */
+   que ya esta guardada en el servidor). Solo el de quien entro: el borrador de
+   otra cajera se descarta. */
 function recuperarCorte() {
   var t = null, d = null;
   try { t = localStorage.getItem("rush_vales_corte"); } catch (e) {}
   if (!t) return false;
   try { d = JSON.parse(t); } catch (e) { d = null; }
-  if (!d || !d.corte || !d.en || new Date().getTime() - d.en > 3 * 3600 * 1000) { try { localStorage.removeItem("rush_vales_corte"); } catch (e2) {} return false; }
+  if (!d || !d.corte || !d.en || new Date().getTime() - d.en > 3 * 3600 * 1000 || (d.de && INI && d.de !== INI.quien)) {
+    try { localStorage.removeItem("rush_vales_corte"); } catch (e2) {}
+    return false;
+  }
   CO = { corte: d.corte, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: null, foto: null, abierto: false, leido: d.leido !== false, retomado: true };
   revisarCorte();
   return true;
@@ -404,52 +583,41 @@ function leerCorte(url) {
     if (!CO.rev) revisarCorte(); else pintarCorte();
   }, function (e) {
     if (e.message === "NIP") return;
-    fallo(e.message, "inicio()");
+    // Era otra foto de un corte ya en curso: "Volver" regresa a ese corte, con lo corregido (C-8).
+    fallo(e.message, CO ? "alCorte()" : "inicio()");
   });
 }
 function campoCorte(etiqueta, campo, modo) {
   var v = CO.corte[campo];
-  return '<div class="fila"><span class="et">' + etiqueta + '</span><input class="num"' + (modo === "fecha" ? ' type="date"' : ' inputmode="decimal"') +
+  return '<div class="fila"><span class="et">' + etiqueta + '</span><input id="k-' + campo + '" class="num"' + (modo === "fecha" ? ' type="date"' : ' inputmode="decimal"') +
          ' value="' + esc(v === null || v === undefined ? "" : v) + '" onchange="cambioCorte(\'' + campo + '\',this.value)"></div>';
 }
-function pintarCorte() {
-  if (!CO) { inicio(); return; }
-  var C = CO, c = C.corte, r = C.rev || {}, k = r.calculado || {}, mal = r.problemas || [], bien = r.bien || [], h, i, m, sal = c.salidas || [];
-  h = (C.foto ? '<img class="mini" alt="" src="' + C.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "");
-  h += '<div class="tit">Corte ' + f4(c.folio) + (c.fecha ? " · " + diaTxt(c.fecha) : "") + "</div>";
-  if (C.retomado) h += '<div class="aviso a">Retomé el corte que dejaste a medias.</div>';
-  for (i = 0; i < C.notas.length; i++) h += '<div class="aviso a">' + esc(C.notas[i]) + "</div>";
-
-  h += '<div class="caja">';
+/* Los tres pedazos del corte que cambian con cada revision (titulo, resumen y
+   lo de abajo). Van aparte para poder retocarlos sin repintar las casillas (C-9). */
+function corteTitHTML(C) { var c = C.corte; return "Corte " + f4(c.folio) + (c.fecha ? " · " + diaTxt(c.fecha) : ""); }
+function corteResHTML(C) {
+  var c = C.corte, k = (C.rev || {}).calculado || {}, sal = c.salidas || [], h = "";
   h += '<div class="fila"><span class="et">Efectivo</span><span class="va">' + p(k.efectivo) + "</span></div>";
   h += '<div class="fila"><span class="et" style="font-size:13px">billetes ' + p(c.billetes) + " · monedas " + p(c.monedas) + " · US$" + esc(c.usd || 0) + (c.usd ? " a " + esc(c.tc === null || c.tc === undefined ? "?" : c.tc) : "") + "</span></div>";
   h += '<div class="fila"><span class="et">Salidas (' + sal.length + ')</span><span class="va">' + p(k.salidas) + "</span></div>";
   h += '<div class="fila"><span class="et">Total corte</span><span class="va">' + p(k.total_corte) + "</span></div>";
   h += '<div class="fila"><span class="et">Total sistema (Zettle)</span><span class="va">' + p(k.sistema) + "</span></div>";
   h += '<div class="fila"><span class="et">Trapos</span><span class="va">' + esc(c.trapos_vendidos === null || c.trapos_vendidos === undefined ? "—" : c.trapos_vendidos) + " vendidos · " + p(k.trapos) + "</span></div>";
-  h += '<button style="width:100%;margin-top:8px" onclick="CO.abierto=!CO.abierto;pintarCorte()">' + (C.abierto ? "Cerrar los números" : "Corregir un número") + "</button></div>";
-
-  if (C.abierto) {
-    h += '<div class="caja"><div class="sub" style="margin-top:0">La hoja</div>';
-    h += campoCorte("Folio del corte", "folio") + campoCorte("Fecha", "fecha", "fecha");
-    h += '<div class="sub">1 · Efectivo</div>' + campoCorte("Billetes", "billetes") + campoCorte("Monedas", "monedas") + campoCorte("Dólares (cuántos)", "usd") +
-         campoCorte("A cómo", "tc") + campoCorte("Total efectivo", "total_efectivo");
-    h += '<div class="sub">2 · Salidas (folio del vale y monto)</div>';
-    for (i = 0; i < sal.length; i++)
-      h += '<div class="sal"><input inputmode="numeric" placeholder="folio" value="' + esc(sal[i].folio === null || sal[i].folio === undefined ? "" : sal[i].folio) + '" onchange="cambioSalida(' + i + ',\'folio\',this.value)">' +
-           '<input inputmode="decimal" placeholder="monto" value="' + esc(sal[i].monto === null || sal[i].monto === undefined ? "" : sal[i].monto) + '" onchange="cambioSalida(' + i + ',\'monto\',this.value)">' +
-           '<button onclick="quitarSalida(' + i + ')">✕</button></div>';
-    h += '<button style="width:100%;margin-bottom:6px" onclick="CO.corte.salidas.push({folio:null,monto:null});pintarCorte()">+ Agregar una salida</button>';
-    h += campoCorte("Total de salidas", "total_salidas");
-    h += '<div class="sub">3 · Trapos</div>' + campoCorte("Vendidos", "trapos_vendidos") + campoCorte("Quedan", "trapos_quedan") + campoCorte("Cobrado", "trapos_cobrado");
-    h += '<div class="sub">4 · Resultado</div>' + campoCorte("Total corte", "total_corte") + campoCorte("Total sistema", "sistema");
-    h += "</div>";
-  }
-
+  h += '<button style="width:100%;margin-top:8px" onclick="CO.abierto=!CO.abierto;pintarCorte(true)">' + (C.abierto ? "Cerrar los números" : "Corregir un número") + "</button>";
+  return h;
+}
+function corteAbajoHTML(C) {
+  var r = C.rev || {}, mal = r.problemas || [], bien = r.bien || [], n = C.noGuardo, h = "", i, m;
   for (i = 0; i < C.dudas.length; i++) h += '<div class="aviso a"><b>No estoy seguro:</b> ' + esc(dudaTxt(C.dudas[i])) + "</div>";
   if (C.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
-  else if (!C.rev) h += '<div class="aviso r"><b>No se pudo revisar el corte.</b><button onclick="revisarCorte()">Intentar otra vez</button></div>';
-  else {
+  else if (!C.rev) {
+    h += '<div class="aviso r">';
+    // Se intento guardar, la respuesta se perdio y tampoco se pudo preguntar: no se afirma nada (C-2).
+    if (n && n.duda) h += "<b>No sé si el corte quedó guardado.</b> Revisa tu internet y toca «Intentar otra vez». No lo subas con otro folio.";
+    else h += (n ? "<b>No se pudo guardar.</b> " + esc(punto(n.motivo)) + " " : "") + "<b>No se pudo revisar el corte.</b>";
+    h += '<button onclick="revisarCorte()">Intentar otra vez</button></div>';
+  } else {
+    if (n) h += '<div class="aviso r"><b>No se pudo guardar.</b> ' + esc(punto(n.motivo)) + "</div>";
     if (mal.length) h += '<div class="tit">Hay ' + mal.length + (mal.length === 1 ? " cosa" : " cosas") + " por arreglar</div>";
     else h += '<div class="aviso v"><b>Todo cuadra.</b></div>';
     for (i = 0; i < mal.length; i++) {
@@ -459,22 +627,59 @@ function pintarCorte() {
     }
     if (bien.length) { h += '<div class="caja">'; for (i = 0; i < bien.length; i++) h += '<div class="ok">' + esc(bien[i]) + "</div>"; h += "</div>"; }
   }
-
   if (!C.revisando && C.rev) {
     if (r.bloquea) h += '<button class="grande" disabled>' + esc(r.bloquea) + "</button>";
     else if (mal.length) h += '<button class="grande b-ambar" onclick="guardarCorte()">Guardar con ' + mal.length + (mal.length === 1 ? " pendiente" : " pendientes") + "<small>el dueño lo verá marcado</small></button>";
     else h += '<button class="grande b-verde" onclick="guardarCorte()">Guardar el corte</button>';
   }
+  return h;
+}
+// `misma`: es la misma pantalla que ya se ve (no sube al principio ni pierde la casilla en uso).
+function pintarCorte(misma) {
+  if (!CO) { inicio(); return; }
+  var C = CO, c = C.corte, h, i, sal = c.salidas || [];
+  h = (C.foto ? '<img class="mini" alt="" src="' + C.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "");
+  h += '<div class="tit" id="c-tit">' + corteTitHTML(C) + "</div>";
+  if (C.retomado) h += '<div class="aviso a">Retomé el corte que dejaste a medias.</div>';
+  for (i = 0; i < C.notas.length; i++) h += '<div class="aviso a">' + esc(C.notas[i]) + "</div>";
+
+  h += '<div class="caja" id="c-res">' + corteResHTML(C) + "</div>";
+
+  if (C.abierto) {
+    h += '<div class="caja"><div class="sub" style="margin-top:0">La hoja</div>';
+    h += campoCorte("Folio del corte", "folio") + campoCorte("Fecha", "fecha", "fecha");
+    h += '<div class="sub">1 · Efectivo</div>' + campoCorte("Billetes", "billetes") + campoCorte("Monedas", "monedas") + campoCorte("Dólares (cuántos)", "usd") +
+         campoCorte("A cómo", "tc") + campoCorte("Total efectivo", "total_efectivo");
+    h += '<div class="sub">2 · Salidas (folio del vale y monto)</div>';
+    for (i = 0; i < sal.length; i++)
+      h += '<div class="sal"><input id="s-' + i + '-folio" inputmode="numeric" placeholder="folio" value="' + esc(sal[i].folio === null || sal[i].folio === undefined ? "" : sal[i].folio) + '" onchange="cambioSalida(' + i + ',\'folio\',this.value)">' +
+           '<input id="s-' + i + '-monto" inputmode="decimal" placeholder="monto" value="' + esc(sal[i].monto === null || sal[i].monto === undefined ? "" : sal[i].monto) + '" onchange="cambioSalida(' + i + ',\'monto\',this.value)">' +
+           '<button onclick="quitarSalida(' + i + ')">✕</button></div>';
+    h += '<button style="width:100%;margin-bottom:6px" onclick="CO.corte.salidas.push({folio:null,monto:null});pintarCorte(true)">+ Agregar una salida</button>';
+    h += campoCorte("Total de salidas", "total_salidas");
+    h += '<div class="sub">3 · Trapos</div>' + campoCorte("Vendidos", "trapos_vendidos") + campoCorte("Quedan", "trapos_quedan") + campoCorte("Cobrado", "trapos_cobrado");
+    h += '<div class="sub">4 · Resultado</div>' + campoCorte("Total corte", "total_corte") + campoCorte("Total sistema", "sistema");
+    h += "</div>";
+  }
+
+  h += '<div id="c-abajo">' + corteAbajoHTML(C) + "</div>";
   h += '<button class="grande b-liso" onclick="tomar(\'corte\')">Tomar otra foto del corte</button>';
   h += '<button class="grande b-liso" onclick="cancelarCorte()">Cancelar</button>';
-  pant(h);
+  if (misma && EN === "corte") repintar(h); else pant(h);
+  EN = "corte";
+}
+// Solo los pedazos que cambian; si no estan a la vista, se pinta entera.
+function retocarCorte() {
+  var C = CO, a = $("c-tit"), b = $("c-res"), c = $("c-abajo");
+  if (!a || !b || !c) { pintarCorte(true); return; }
+  a.innerHTML = corteTitHTML(C); b.innerHTML = corteResHTML(C); c.innerHTML = corteAbajoHTML(C);
 }
 function cambioCorte(campo, valor) {
   CO.corte[campo] = campo === "fecha" ? (valor || null) : num(valor);
-  CO.retomado = false; guardarBorrador(); revisarCorte();
+  CO.retomado = false; CO.noGuardo = null; guardarBorrador(); revisarCorte();
 }
-function cambioSalida(i, campo, valor) { CO.corte.salidas[i][campo] = num(valor); guardarBorrador(); revisarCorte(); }
-function quitarSalida(i) { CO.corte.salidas.splice(i, 1); guardarBorrador(); revisarCorte(); }
+function cambioSalida(i, campo, valor) { CO.corte.salidas[i][campo] = num(valor); CO.noGuardo = null; guardarBorrador(); revisarCorte(); }
+function quitarSalida(i) { CO.corte.salidas.splice(i, 1); CO.noGuardo = null; guardarBorrador(); revisarCorte(true); }
 function arreglar(i) {
   var m = (CO.rev.problemas || [])[i], a = m && m.a, s, j;
   if (!a) return;
@@ -482,52 +687,85 @@ function arreglar(i) {
   if (a.agregar) CO.corte.salidas.push({ folio: a.agregar, monto: a.monto });
   else if (a.campo === "salida") { s = CO.corte.salidas; for (j = 0; j < s.length; j++) if (Number(s[j].folio) === Number(a.folio)) s[j].monto = a.valor; }
   else if (a.campo) CO.corte[a.campo] = a.valor;
-  guardarBorrador(); revisarCorte();
+  CO.noGuardo = null; guardarBorrador(); revisarCorte(true);
 }
-function volverAlCorte() { if (!CO) { inicio(); return; } revisarCorte(); }
-function revisarCorte() {
+// Despues de guardar un vale pedido desde el corte: se revisa otra vez (ese vale ya cuenta).
+function volverAlCorte() { VA = null; if (!CO) { inicio(); return; } revisarCorte(); }
+// Volver al corte sin que nada haya cambiado (Cancelar un vale, o una foto que
+// fallo): se pinta lo que hay; solo se revisa si su revision quedo pendiente.
+function alCorte() {
+  VA = null;
+  if (!CO) { inicio(); return; }
+  if (CO.revisando || !CO.rev) revisarCorte(); else pintarCorte();
+}
+function revisarCorte(entera) {
   var mi = ++PASO, C = CO;
-  C.revisando = true; pintarCorte();
+  C.revisando = true;
+  if (entera || EN !== "corte") pintarCorte(true); else retocarCorte();
   llamar("/corte-revisar", { corte: C.corte }).then(function (d) {
+    var ya = d.ya_guardado, n = C.noGuardo;
     if (mi !== PASO || CO !== C) return;
-    C.revisando = false; C.rev = d; pintarCorte();
+    C.revisando = false; C.rev = d;
+    /* `ya_guardado`: este folio ya lo registro ESTA cajera HOY. Si se acaba de
+       intentar guardar (la respuesta se perdio) o el corte viene de un borrador
+       retomado, el corte SI quedo: se trata como guardado y el borrador se borra,
+       en vez de decir "no se guardo" e invitar a cambiar el folio (C-2). */
+    if (ya && ((C.intento !== undefined && C.intento !== null && Number(C.intento) === Number(ya.folio)) || C.retomado)) {
+      corteGuardado(ya, !C.intento);
+      return;
+    }
+    if (EN !== "corte") return;
+    if (tecleando()) retocarCorte(); else pintarCorte(true);
+    if (n && !n.dicho) { n.dicho = true; alert("No se pudo guardar el corte: " + n.motivo); }
   }, function (e) {
     if (mi !== PASO || CO !== C || e.message === "NIP") return;
-    C.revisando = false; C.rev = null; pintarCorte();
+    C.revisando = false; C.rev = null;
+    if (EN !== "corte") return;
+    if (tecleando()) retocarCorte(); else pintarCorte(true);
   });
 }
 function cancelarCorte() {
   if (!confirm("¿Cancelar este corte? Lo que corregiste se pierde.")) return;
   CO = null; guardarBorrador(); inicio();
 }
+// `d`: lo que contesto /corte-guardar, o `ya_guardado` de la revision (misma forma).
+function corteGuardado(d, yaEstaba) {
+  var dep = d.deposito || {};
+  CO = null; guardarBorrador();
+  pant((yaEstaba ? '<div class="aviso a">Este corte ya estaba guardado' + (d.hora ? " (lo subiste hoy a las " + esc(d.hora) + ")" : "") + ". Quité el borrador que quedaba en este teléfono.</div>" : "") +
+       '<div class="aviso ' + (d.pendientes ? "a" : "v") + '"><b>Corte ' + f4(d.folio) + " guardado" + (d.pendientes ? " con " + d.pendientes + (d.pendientes === 1 ? " pendiente." : " pendientes.") : ".") + "</b></div>" +
+       '<div class="caja"><div class="tit" style="margin:0 0 6px">Lleva a la caja fuerte</div>' +
+       '<div class="fila"><span class="et">Pesos</span><span class="va">' + p(dep.pesos) + "</span></div>" +
+       '<div class="fila"><span class="et">Dólares</span><span class="va">US$' + esc(dep.usd || 0) + "</span></div>" +
+       '<div class="muted" style="font-size:14px;margin-top:6px">El fondo de ' + p(d.fondo) + " se queda en la caja.</div></div>" +
+       '<button class="grande" onclick="terminar()">Terminar</button>');
+  refrescarInicio(null);
+}
 function guardarCorte() {
-  if (ENVIANDO) return;
-  var C = CO, n = ((C.rev || {}).problemas || []).length, cuerpo;
+  var C = CO, n, cuerpo;
+  if (ENVIANDO || !C || C.revisando || !C.rev || C.rev.bloquea) return;
+  n = (C.rev.problemas || []).length;
   if (n && !confirm("El corte se guarda con " + n + (n === 1 ? " pendiente" : " pendientes") + " y el dueño lo verá marcado. ¿Guardar así?")) return;
   cuerpo = JSON.parse(JSON.stringify(C.corte));
   cuerpo.lectura = C.lectura;
-  ENVIANDO = true;
+  ENVIANDO = true; C.noGuardo = null;
   leyendo("Guardando el corte…", null);
   llamar("/corte-guardar", { corte: cuerpo }).then(function (d) {
     ENVIANDO = false;
-    CO = null; guardarBorrador();
-    var dep = d.deposito || {};
-    pant('<div class="aviso ' + (d.pendientes ? "a" : "v") + '"><b>Corte ' + f4(d.folio) + " guardado" + (d.pendientes ? " con " + d.pendientes + (d.pendientes === 1 ? " pendiente." : " pendientes.") : ".") + "</b></div>" +
-         '<div class="caja"><div class="tit" style="margin:0 0 6px">Lleva a la caja fuerte</div>' +
-         '<div class="fila"><span class="et">Pesos</span><span class="va">' + p(dep.pesos) + "</span></div>" +
-         '<div class="fila"><span class="et">Dólares</span><span class="va">US$' + esc(dep.usd || 0) + "</span></div>" +
-         '<div class="muted" style="font-size:14px;margin-top:6px">El fondo de ' + p(d.fondo) + " se queda en la caja.</div></div>" +
-         '<button class="grande" onclick="refrescarInicio(inicio)">Terminar</button>');
-    refrescarInicio(null);
+    corteGuardado(d, false);
   }, function (e) {
     ENVIANDO = false;
     if (e.message === "NIP") return;
-    CO = C; C.rev = C.rev || {}; alert("No se guardó: " + e.message); revisarCorte();
+    // Ya no se dice "No se guardo" a ciegas: el servidor pudo guardar y perderse
+    // la respuesta. Se revisa, y la revision dice si quedo (`ya_guardado`).
+    CO = C; C.intento = C.corte.folio; C.noGuardo = { motivo: e.message, duda: !!e.duda, dicho: false };
+    revisarCorte();
   });
 }
 
 /* ============================ arranque ============================ */
 $("cam").onchange = fotoElegida;
+if (document.addEventListener) document.addEventListener("visibilitychange", alVolver);
 if (NIP) cargarInicio(true); else pedirNip("");
 </script>
 </body>
