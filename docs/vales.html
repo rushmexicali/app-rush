@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d1117">
+<title>RUSH · Vales y corte</title>
+<!--
+  VALES Y CORTE DE CAJA: la pagina del TELEFONO de la cajera (6/dic/2026, migracion 262).
+
+  La cajera entra con su NIP (su clave del panel, pestaña "cajera"), le toma foto al
+  vale o a la hoja de corte, el servidor la lee y ella confirma. Nada se decide aqui:
+  la lectura, la revision (vale_revisar / corte_revisar) y el guardado viven en la
+  funcion `admin` y en la base. Esta pagina solo pinta lo que le contestan.
+
+  - JavaScript clasico a proposito: pruebas/sintaxis-front.sh lo parsea con el
+    interprete de Windows.
+  - El borrador del corte se guarda en el telefono (localStorage): la camara de
+    algunos Android recarga la pagina al volver, y a media hoja de corte eso
+    seria perder todo lo corregido.
+  - No esta en sw.js: se ve al recargar.
+-->
+<style>
+  :root {
+    --bg:#0d1117; --card:#161b22; --card2:#21262d; --borde:#30363d; --fg:#e6edf3;
+    --muted:#8b949e; --accent:#58a6ff; --rojo:#f85149; --rojo-f:#2b1113;
+    --verde:#3fb950; --verde-f:#0f2a17; --ambar:#d29922; --ambar-f:#2a2210;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 18px; line-height: 1.4; }
+  #pant { max-width: 520px; margin: 0 auto; padding: 16px 14px 40px; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--card2); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .45; }
+  input, select { background: var(--bg); border: 1px solid var(--borde); border-radius: 8px; padding: 9px 10px; min-width: 0; }
+  .verde { color: var(--verde); } .rojo { color: var(--rojo); } .ambar { color: var(--ambar); } .muted { color: var(--muted); }
+
+  .tcab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+  .tcab .quien { font-size: 14px; color: var(--muted); border: 1px solid var(--borde); border-radius: 999px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcab .marca { font-weight: 900; font-style: italic; letter-spacing: .04em; font-size: 24px; color: #fdd303; }
+  .grande { display: block; width: 100%; padding: 22px 16px; font-size: 21px; border-radius: 14px; margin-bottom: 12px; text-align: center; }
+  .grande small { display: block; font-weight: 400; font-size: 14px; opacity: .85; margin-top: 2px; }
+  .b-azul { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .b-verde { background: #238636; border-color: #238636; color: #fff; }
+  .b-ambar { background: #9e6a03; border-color: #9e6a03; color: #fff; }
+  .b-liso { background: transparent; }
+  .tit { font-size: 20px; font-weight: 700; margin: 4px 0 10px; }
+  .caja { background: var(--card); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .fila { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--borde); align-items: center; }
+  .fila:last-child { border-bottom: 0; }
+  .fila .et { color: var(--muted); font-size: 15px; flex: none; }
+  .fila .va { font-weight: 700; text-align: right; }
+  .fila select, .fila input { max-width: 210px; text-align: right; font-weight: 700; }
+  .fila input.ancho { max-width: none; flex: 1; text-align: left; font-weight: 400; }
+  .fila input.num { width: 120px; }
+  .aviso { border-radius: 12px; padding: 11px 13px; margin-bottom: 10px; font-size: 16px; border: 1px solid; }
+  .aviso.a { background: var(--ambar-f); border-color: var(--ambar); }
+  .aviso.r { background: var(--rojo-f); border-color: var(--rojo); }
+  .aviso.v { background: var(--verde-f); border-color: var(--verde); }
+  .aviso button { display: block; width: 100%; margin-top: 8px; padding: 12px; font-size: 16px; }
+  .aviso .dos { display: flex; gap: 8px; }
+  .ok { font-size: 15px; padding: 6px 0; color: var(--muted); } .ok::before { content: "✓  "; color: var(--verde); font-weight: 700; }
+  .gira { width: 44px; height: 44px; border: 5px solid var(--borde); border-top-color: var(--accent); border-radius: 50%; animation: g 0.9s linear infinite; margin: 50px auto 18px; }
+  @keyframes g { to { transform: rotate(360deg); } }
+  .centro { text-align: center; }
+  .mini { display: block; max-width: 100%; max-height: 190px; margin: 0 auto 12px; border-radius: 10px; border: 1px solid var(--borde); }
+  .mini.grande-foto { max-height: none; }
+  .sal { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .sal input { width: 100%; text-align: right; }
+  .sal button { padding: 8px 0; }
+  .sub { font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin: 12px 0 4px; }
+  #nip { width: 100%; text-align: center; font-size: 34px; letter-spacing: .4em; padding: 14px; margin-bottom: 12px; }
+  .pie { text-align: center; margin-top: 24px; }
+  .pie button { font-size: 14px; font-weight: 400; color: var(--muted); background: transparent; border: 0; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div id="pant"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+
+<script>
+var API = "https://rwoyfvddhlabmmuvkpjx.supabase.co/functions/v1/admin";
+var NIP = "";
+try { NIP = localStorage.getItem("rush_vales_nip") || ""; } catch (e) {}
+
+var INI = null;        // lo que contesto /vales-inicio (quien, personas, vales y cortes de hoy)
+var VA = null;         // el vale que se esta confirmando: { vale, lectura, notas, candidatos, empleado_leido, duda, rev, foto, original, paraCorte }
+var CO = null;         // el corte que se esta confirmando: { corte, lectura, notas, dudas, rev, foto, abierto }
+var PASO = 0;          // cada consulta de revision lleva su numero: una respuesta vieja no pisa a una nueva
+var ENVIANDO = false;
+var FOTO_PARA = null;  // "vale" | "corte": para quien es la foto que se esta tomando
+
+/* ============================ utilerias ============================ */
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function p(n) {
+  var x = Number(n);
+  if (n === null || n === undefined || n === "" || isNaN(x)) return "—";
+  var neg = x < 0, t, ent, dec, out = "", i;
+  x = Math.abs(Math.round(x * 100) / 100);
+  t = x.toFixed(2).split("."); ent = t[0]; dec = t[1];
+  for (i = 0; i < ent.length; i++) { if (i > 0 && (ent.length - i) % 3 === 0) out += ","; out += ent.charAt(i); }
+  return (neg ? "-$" : "$") + out + (dec === "00" ? "" : "." + dec);
+}
+function f4(n) { return n === null || n === undefined || n === "" ? "sin folio" : ("000" + n).slice(-4); }
+function num(v) {
+  if (v === null || v === undefined) return null;
+  var t = String(v).replace(/[$,\s]/g, "");
+  if (t === "") return null;
+  var x = Number(t);
+  return isNaN(x) || x < 0 ? null : x;
+}
+function TIPO(t) { return t === "adelanto" ? "Adelanto de nómina" : t === "prestamo" ? "Préstamo" : t === "gasto" ? "Gasto o compra" : t === "otro" ? "Otro" : "—"; }
+var MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function diaTxt(iso) {
+  if (!iso || String(iso).length < 10) return "—";
+  var a = String(iso).split("-");
+  return Number(a[2]) + " de " + MESES[Number(a[1]) - 1];
+}
+var CAMPO_TXT = { billetes: "Billetes", monedas: "Monedas", dolares: "Dólares", tipo_cambio: "A cómo se tomó el dólar", dolares_pesos: "Dólares en pesos", total_efectivo: "Total efectivo",
+                  total_salidas: "Total de salidas", trapos_vendidos: "Trapos vendidos", trapos_quedan: "Trapos que quedan", trapos_cobrado: "Trapos cobrado", total_corte: "Total corte",
+                  total_sistema: "Total sistema", diferencia: "Diferencia", folio: "Folio", salidas: "Salidas", fecha: "Fecha", cajera: "Cajera" };
+// La lectura nombra el renglon dudoso con su clave ("total_sistema: 6932 o 6992"): se le pone su nombre de la hoja.
+function dudaTxt(t) { return String(t).replace(/^[a-z_]+/, function (m) { return CAMPO_TXT.hasOwnProperty(m) ? CAMPO_TXT[m] : m; }); }
+function cab() {
+  return '<div class="tcab"><span class="marca">RUSH</span>' + (INI && INI.quien ? '<span class="quien">Caja · ' + esc(INI.quien) + "</span>" : "") + "</div>";
+}
+function pant(h) { $("pant").innerHTML = cab() + h; window.scrollTo(0, 0); }
+function leyendo(texto, foto) {
+  pant((foto ? '<img class="mini" alt="" src="' + foto + '">' : "") +
+       '<div class="centro"><div class="gira"></div><div class="tit">' + esc(texto) + '</div><div class="muted">Unos segundos…</div></div>');
+}
+function fallo(texto, volver) {
+  pant('<div class="aviso r"><b>' + esc(texto) + "</b></div>" +
+       '<button class="grande" onclick="' + (volver || "inicio()") + '">Volver</button>');
+}
+
+/* Toda llamada pasa por aqui. Devuelve una promesa con el JSON; un error del
+   servidor (o de la plataforma, que no trae `ok`) se vuelve un rechazo con texto. */
+function llamar(ruta, cuerpo, segundos) {
+  var corte = null, reloj = null, op = { headers: { "x-codigo": NIP } };
+  if (typeof AbortController !== "undefined") {
+    corte = new AbortController(); op.signal = corte.signal;
+    reloj = setTimeout(function () { corte.abort(); }, (segundos || 25) * 1000);
+  }
+  if (cuerpo !== undefined && cuerpo !== null) {
+    op.method = "POST"; op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo);
+  }
+  return fetch(API + ruta, op).then(function (r) {
+    if (reloj) clearTimeout(reloj);
+    return r.text().then(function (t) {
+      var d = null;
+      try { d = JSON.parse(t); } catch (e) { d = null; }
+      if (r.status === 401) { salir("Ese NIP no es correcto"); throw new Error("NIP"); }
+      if (r.status === 403) throw new Error("Tu usuario no tiene permiso para subir vales. Pídele al dueño que te lo dé en el panel.");
+      if (!d || typeof d !== "object") throw new Error("El servidor no contestó bien (" + r.status + ")");
+      if (d.ok === false || (!r.ok && d.ok !== true)) throw new Error(d.error || d.message || ("Error " + r.status));
+      return d;
+    });
+  }, function (e) {
+    if (reloj) clearTimeout(reloj);
+    throw new Error(e && e.name === "AbortError" ? "Tardó demasiado. Revisa tu internet e intenta otra vez." : "Sin conexión. Revisa tu internet e intenta otra vez.");
+  });
+}
+
+/* ============================ entrada ============================ */
+function pedirNip(texto) {
+  INI = null;
+  pant('<div class="tit" style="margin-top:24px">Vales y corte de caja</div>' +
+       (texto ? '<div class="aviso r">' + esc(texto) + "</div>" : "") +
+       '<div class="muted" style="margin-bottom:10px">Escribe tu NIP</div>' +
+       '<input id="nip" type="password" inputmode="numeric" autocomplete="off" maxlength="8" onkeydown="if(event.keyCode===13)entrar()">' +
+       '<button class="grande b-azul" onclick="entrar()">Entrar</button>');
+}
+function entrar() {
+  var v = ($("nip").value || "").replace(/\s/g, "");
+  if (!v) return;
+  NIP = v;
+  cargarInicio(true);
+}
+function salir(texto) {
+  NIP = ""; VA = null; CO = null;
+  try { localStorage.removeItem("rush_vales_nip"); localStorage.removeItem("rush_vales_corte"); } catch (e) {}
+  pedirNip(texto || "");
+}
+function cargarInicio(alEntrar) {
+  pant('<div class="centro"><div class="gira"></div><div class="muted">Entrando…</div></div>');
+  llamar("/vales-inicio").then(function (d) {
+    INI = d;
+    try { localStorage.setItem("rush_vales_nip", NIP); } catch (e) {}
+    if (alEntrar && recuperarCorte()) return;
+    inicio();
+  }, function (e) {
+    if (e.message === "NIP") return;
+    if (!INI) { pedirNip(e.message); return; }
+    inicio();
+  });
+}
+
+/* ============================ inicio ============================ */
+function inicio() {
+  if (!INI) { pedirNip(""); return; }
+  VA = null;
+  var vs = INI.vales || [], cs = INI.cortes || [], h, i;
+  h = '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir un vale<small>adelanto, préstamo, gasto o compra</small></button>';
+  h += '<button class="grande b-verde" onclick="tomar(\'corte\')">Subir el corte de caja<small>al terminar tu turno</small></button>';
+  for (i = 0; i < cs.length; i++)
+    h += '<div class="aviso ' + (cs[i].pendientes ? "a" : "v") + '">Corte <b>' + f4(cs[i].folio) + "</b> de hoy: ya se subió" +
+         (cs[i].pendientes ? " con " + cs[i].pendientes + (cs[i].pendientes === 1 ? " pendiente" : " pendientes") : "") + ".</div>";
+  h += '<div class="tit" style="margin-top:18px">Tus vales de hoy (' + vs.length + ')</div><div class="caja">';
+  if (!vs.length) h += '<div class="muted">Todavía no subes ninguno.</div>';
+  for (i = 0; i < vs.length; i++)
+    h += '<div class="fila"><span><b>' + esc(vs[i].folio) + "</b> · " + esc(vs[i].de || TIPO(vs[i].tipo)) +
+         (vs[i].corte ? ' <span class="muted">· corte ' + f4(vs[i].corte) + "</span>" : "") + '</span><span class="va">' + p(vs[i].monto) + "</span></div>";
+  h += '</div><div class="pie"><button onclick="if(confirm(\'¿Salir de tu sesión en este teléfono?\'))salir()">Salir</button></div>';
+  pant(h);
+}
+function refrescarInicio(luego) {
+  llamar("/vales-inicio").then(function (d) { INI = d; if (luego) luego(); }, function () { if (luego) luego(); });
+}
+
+/* ============================ la foto ============================ */
+function tomar(para) {
+  FOTO_PARA = para;
+  var c = $("cam");
+  c.value = "";
+  c.click();
+}
+/* Achica la foto en el telefono antes de mandarla: el vale a 1600 px, la hoja de
+   corte (numeros mas chicos) a 2000. Devuelve el data URL en JPEG. */
+function achicar(archivo, lado, calidad, listo, mal) {
+  var lector = new FileReader();
+  lector.onerror = function () { mal("No se pudo abrir la foto"); };
+  lector.onload = function () {
+    var img = new Image();
+    img.onerror = function () { mal("Ese archivo no es una foto"); };
+    img.onload = function () {
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, lado / Math.max(w, h));
+      var cv = document.createElement("canvas");
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      var url = "";
+      try { url = cv.toDataURL("image/jpeg", calidad); } catch (e) { url = ""; }
+      if (url.indexOf("data:image/jpeg") !== 0) { mal("No se pudo preparar la foto"); return; }
+      listo(url);
+    };
+    img.src = lector.result;
+  };
+  lector.readAsDataURL(archivo);
+}
+function fotoElegida() {
+  var c = $("cam"), a = c.files && c.files[0], para = FOTO_PARA;
+  if (!a) return;
+  var volver = para === "vale" && VA && VA.paraCorte ? "pintarCorte()" : (para === "valeDelCorte" ? "pintarCorte()" : "inicio()");
+  leyendo("Preparando la foto…", null);
+  achicar(a, para === "corte" ? 2000 : 1600, para === "corte" ? 0.78 : 0.72, function (url) {
+    if (para === "corte") leerCorte(url); else leerVale(url, para === "valeDelCorte");
+  }, function (texto) { fallo(texto, volver); });
+}
+
+/* ============================ vale ============================ */
+function leerVale(url, paraCorte) {
+  var esperado = paraCorte && CO ? CO.folioPedido : null;
+  leyendo("Leyendo el vale…", url);
+  llamar("/vale-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
+    VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
+           empleado_leido: d.empleado_leido || null, duda: d.duda_monto || null, rev: d.revision || null,
+           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido };
+    VA.original = JSON.stringify(VA.vale);
+    if (!VA.vale.fecha && INI) VA.vale.fecha = INI.hoy;
+    if (!VA.rev) revisarVale(); else confirmarVale();
+  }, function (e) {
+    if (e.message === "NIP") return;
+    fallo(e.message, paraCorte ? "pintarCorte()" : "inicio()");
+  });
+}
+function opciones(lista, elegido) {
+  var h = "", i;
+  for (i = 0; i < lista.length; i++)
+    h += '<option value="' + esc(lista[i][0]) + '"' + (String(lista[i][0]) === String(elegido === null || elegido === undefined ? "" : elegido) ? " selected" : "") + ">" + esc(lista[i][1]) + "</option>";
+  return h;
+}
+function confirmarVale() {
+  var V = VA, v = V.vale, r = V.rev || {}, h, i, ops, nomina = v.tipo === "adelanto" || v.tipo === "prestamo", avisos = r.avisos || [];
+  if (r.repetido) {
+    pant('<img class="mini" alt="" src="' + V.foto + '"><div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
+         '<div class="caja"><div class="fila"><span class="et">¿Leí mal el folio?</span><input class="num" inputmode="numeric" value="' + esc(v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div></div>' +
+         '<button class="grande" onclick="' + (V.paraCorte ? "pintarCorte()" : "inicio()") + '">Entendido</button>');
+    return;
+  }
+  h = '<img class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">';
+  h += '<div class="tit">' + (V.leido ? "¿Leí bien el vale?" : "Escribe los datos del vale") + "</div>";
+  for (i = 0; i < V.notas.length; i++) h += '<div class="aviso a">' + esc(V.notas[i]) + "</div>";
+  if (V.esperado && v.folio && Number(v.folio) !== Number(V.esperado))
+    h += '<div class="aviso a"><b>El corte pide el vale ' + esc(V.esperado) + "</b> y éste es el " + esc(v.folio) + ". Revisa el folio o toma la foto del otro.</div>";
+  h += '<div class="caja">';
+  h += '<div class="fila"><span class="et">Folio</span><input class="num" inputmode="numeric" value="' + esc(v.folio === null || v.folio === undefined ? "" : v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div>';
+  h += '<div class="fila"><span class="et">Qué es</span><select onchange="cambioVale(\'tipo\',this.value)">' +
+       opciones([["", "— elige —"], ["adelanto", "Adelanto de nómina"], ["prestamo", "Préstamo"], ["gasto", "Gasto o compra"], ["otro", "Otro"]], v.tipo) + "</select></div>";
+  if (nomina) {
+    ops = [["", "— elige —"]];
+    for (i = 0; i < (INI.personas || []).length; i++) ops.push([INI.personas[i].id, INI.personas[i].nombre]);
+    h += '<div class="fila"><span class="et">Empleado</span><select onchange="cambioVale(\'persona\',this.value)">' + opciones(ops, v.persona) + "</select></div>";
+    if (V.empleado_leido && !v.persona) h += '<div class="fila"><span class="et" style="font-size:13px">En el vale dice: «' + esc(V.empleado_leido) + "»</span></div>";
+  } else if (v.tipo === "gasto" || v.tipo === "otro") {
+    h += '<div class="fila"><span class="et">De qué</span><select onchange="cambioVale(\'categoria\',this.value)">' +
+         opciones([["insumos", "Insumos"], ["refacciones", "Refacciones"], ["otro", "Otro"]], v.categoria || "otro") + "</select></div>";
+    h += '<div class="fila"><span class="et">Qué fue</span><input class="ancho" maxlength="300" value="' + esc(v.concepto || "") + '" onchange="cambioVale(\'concepto\',this.value)"></div>';
+  }
+  h += '<div class="fila"><span class="et">Monto</span><input class="num" inputmode="decimal" value="' + esc(v.monto === null || v.monto === undefined ? "" : v.monto) + '" onchange="cambioVale(\'monto\',this.value)"></div>';
+  h += '<div class="fila"><span class="et">Fecha</span><input type="date" value="' + esc(v.fecha || "") + '" onchange="cambioVale(\'fecha\',this.value)"></div>';
+  if (V.leido) h += '<div class="fila"><span class="et">Firmas</span><span class="va">' + (v.firma_recibe ? "recibe ✓" : "recibe ✗") + " · " + (v.firma_autoriza ? "autoriza ✓" : "autoriza ✗") + "</span></div>";
+  h += "</div>";
+
+  if (V.duda)
+    h += '<div class="aviso a"><b>No estoy seguro del monto.</b> ¿Cuál es?<div class="dos">' +
+         '<button onclick="eligeMonto(' + Number(V.duda[0]) + ')">' + p(V.duda[0]) + '</button><button onclick="eligeMonto(' + Number(V.duda[1]) + ')">' + p(V.duda[1]) + "</button></div></div>";
+  for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
+  if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
+  else if (r.bloquea) h += '<div class="aviso r"><b>' + esc(r.bloquea) + ".</b></div>";
+  else if (r.nomina)
+    h += '<div class="aviso v">Entra a la nómina: a <b>' + esc(r.nomina.persona) + "</b> se le descuentan <b>" + p(r.nomina.descuento) + "</b> el martes " + diaTxt(r.nomina.martes) + ".</div>";
+
+  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || V.duda || !V.rev ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
+  h += '<button class="grande b-liso" onclick="tomar(\'' + (V.paraCorte ? "valeDelCorte" : "vale") + '\')">Tomar otra foto</button>';
+  h += '<button class="grande b-liso" onclick="' + (V.paraCorte ? "pintarCorte()" : "inicio()") + '">Cancelar</button>';
+  pant(h);
+}
+function cambioVale(campo, valor) {
+  var v = VA.vale;
+  if (campo === "folio" || campo === "monto" || campo === "persona") v[campo] = num(valor);
+  else v[campo] = valor === "" ? null : valor;
+  if (campo === "monto") VA.duda = null;
+  if (campo === "tipo") { if (valor === "gasto" || valor === "otro") { v.persona = null; if (!v.categoria) v.categoria = "otro"; } }
+  revisarVale();
+}
+function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(); }
+function revisarVale() {
+  var mi = ++PASO, V = VA;
+  V.revisando = true; confirmarVale();
+  llamar("/vale-revisar", { vale: V.vale }).then(function (d) {
+    if (mi !== PASO || VA !== V) return;
+    V.revisando = false; V.rev = d; confirmarVale();
+  }, function (e) {
+    if (mi !== PASO || VA !== V || e.message === "NIP") return;
+    V.revisando = false; V.rev = { bloquea: e.message, avisos: [] }; confirmarVale();
+  });
+}
+function guardarVale() {
+  if (ENVIANDO) return;
+  var V = VA, cuerpo = JSON.parse(JSON.stringify(V.vale));
+  cuerpo.lectura = V.lectura;
+  cuerpo.corregido = !V.leido || JSON.stringify(V.vale) !== V.original;
+  ENVIANDO = true;
+  leyendo("Guardando el vale…", null);
+  llamar("/vale-guardar", { vale: cuerpo }).then(function (d) {
+    ENVIANDO = false;
+    var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") + "</div>";
+    h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
+                     : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button><button class="grande" onclick="refrescarInicio(inicio)">Terminar</button>';
+    VA = null;
+    pant(h);
+    if (!V.paraCorte) refrescarInicio(null);
+  }, function (e) {
+    ENVIANDO = false;
+    if (e.message === "NIP") return;
+    V.rev = { bloquea: e.message, avisos: [] }; V.revisando = false; VA = V; confirmarVale();
+  });
+}
+
+/* ============================ corte ============================ */
+function guardarBorrador() {
+  try {
+    if (!CO) { localStorage.removeItem("rush_vales_corte"); return; }
+    localStorage.setItem("rush_vales_corte", JSON.stringify({ en: new Date().getTime(), corte: CO.corte, lectura: CO.lectura, notas: CO.notas, dudas: CO.dudas, leido: CO.leido }));
+  } catch (e) {}
+}
+/* Un corte a medias de hace menos de 3 horas se retoma al entrar (sin la foto,
+   que ya esta guardada en el servidor). */
+function recuperarCorte() {
+  var t = null, d = null;
+  try { t = localStorage.getItem("rush_vales_corte"); } catch (e) {}
+  if (!t) return false;
+  try { d = JSON.parse(t); } catch (e) { d = null; }
+  if (!d || !d.corte || !d.en || new Date().getTime() - d.en > 3 * 3600 * 1000) { try { localStorage.removeItem("rush_vales_corte"); } catch (e2) {} return false; }
+  CO = { corte: d.corte, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: null, foto: null, abierto: false, leido: d.leido !== false, retomado: true };
+  revisarCorte();
+  return true;
+}
+function leerCorte(url) {
+  leyendo("Leyendo el corte…", url);
+  llamar("/corte-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
+    CO = { corte: d.corte || {}, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: d.revision || null,
+           foto: url, abierto: !d.leido, leido: !!d.leido };
+    if (!CO.corte.salidas) CO.corte.salidas = [];
+    guardarBorrador();
+    if (!CO.rev) revisarCorte(); else pintarCorte();
+  }, function (e) {
+    if (e.message === "NIP") return;
+    fallo(e.message, "inicio()");
+  });
+}
+function campoCorte(etiqueta, campo, modo) {
+  var v = CO.corte[campo];
+  return '<div class="fila"><span class="et">' + etiqueta + '</span><input class="num"' + (modo === "fecha" ? ' type="date"' : ' inputmode="decimal"') +
+         ' value="' + esc(v === null || v === undefined ? "" : v) + '" onchange="cambioCorte(\'' + campo + '\',this.value)"></div>';
+}
+function pintarCorte() {
+  if (!CO) { inicio(); return; }
+  var C = CO, c = C.corte, r = C.rev || {}, k = r.calculado || {}, mal = r.problemas || [], bien = r.bien || [], h, i, m, sal = c.salidas || [];
+  h = (C.foto ? '<img class="mini" alt="" src="' + C.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "");
+  h += '<div class="tit">Corte ' + f4(c.folio) + (c.fecha ? " · " + diaTxt(c.fecha) : "") + "</div>";
+  if (C.retomado) h += '<div class="aviso a">Retomé el corte que dejaste a medias.</div>';
+  for (i = 0; i < C.notas.length; i++) h += '<div class="aviso a">' + esc(C.notas[i]) + "</div>";
+
+  h += '<div class="caja">';
+  h += '<div class="fila"><span class="et">Efectivo</span><span class="va">' + p(k.efectivo) + "</span></div>";
+  h += '<div class="fila"><span class="et" style="font-size:13px">billetes ' + p(c.billetes) + " · monedas " + p(c.monedas) + " · US$" + esc(c.usd || 0) + (c.usd ? " a " + esc(c.tc === null || c.tc === undefined ? "?" : c.tc) : "") + "</span></div>";
+  h += '<div class="fila"><span class="et">Salidas (' + sal.length + ')</span><span class="va">' + p(k.salidas) + "</span></div>";
+  h += '<div class="fila"><span class="et">Total corte</span><span class="va">' + p(k.total_corte) + "</span></div>";
+  h += '<div class="fila"><span class="et">Total sistema (Zettle)</span><span class="va">' + p(k.sistema) + "</span></div>";
+  h += '<div class="fila"><span class="et">Trapos</span><span class="va">' + esc(c.trapos_vendidos === null || c.trapos_vendidos === undefined ? "—" : c.trapos_vendidos) + " vendidos · " + p(k.trapos) + "</span></div>";
+  h += '<button style="width:100%;margin-top:8px" onclick="CO.abierto=!CO.abierto;pintarCorte()">' + (C.abierto ? "Cerrar los números" : "Corregir un número") + "</button></div>";
+
+  if (C.abierto) {
+    h += '<div class="caja"><div class="sub" style="margin-top:0">La hoja</div>';
+    h += campoCorte("Folio del corte", "folio") + campoCorte("Fecha", "fecha", "fecha");
+    h += '<div class="sub">1 · Efectivo</div>' + campoCorte("Billetes", "billetes") + campoCorte("Monedas", "monedas") + campoCorte("Dólares (cuántos)", "usd") +
+         campoCorte("A cómo", "tc") + campoCorte("Total efectivo", "total_efectivo");
+    h += '<div class="sub">2 · Salidas (folio del vale y monto)</div>';
+    for (i = 0; i < sal.length; i++)
+      h += '<div class="sal"><input inputmode="numeric" placeholder="folio" value="' + esc(sal[i].folio === null || sal[i].folio === undefined ? "" : sal[i].folio) + '" onchange="cambioSalida(' + i + ',\'folio\',this.value)">' +
+           '<input inputmode="decimal" placeholder="monto" value="' + esc(sal[i].monto === null || sal[i].monto === undefined ? "" : sal[i].monto) + '" onchange="cambioSalida(' + i + ',\'monto\',this.value)">' +
+           '<button onclick="quitarSalida(' + i + ')">✕</button></div>';
+    h += '<button style="width:100%;margin-bottom:6px" onclick="CO.corte.salidas.push({folio:null,monto:null});pintarCorte()">+ Agregar una salida</button>';
+    h += campoCorte("Total de salidas", "total_salidas");
+    h += '<div class="sub">3 · Trapos</div>' + campoCorte("Vendidos", "trapos_vendidos") + campoCorte("Quedan", "trapos_quedan") + campoCorte("Cobrado", "trapos_cobrado");
+    h += '<div class="sub">4 · Resultado</div>' + campoCorte("Total corte", "total_corte") + campoCorte("Total sistema", "sistema");
+    h += "</div>";
+  }
+
+  for (i = 0; i < C.dudas.length; i++) h += '<div class="aviso a"><b>No estoy seguro:</b> ' + esc(dudaTxt(C.dudas[i])) + "</div>";
+  if (C.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
+  else if (!C.rev) h += '<div class="aviso r"><b>No se pudo revisar el corte.</b><button onclick="revisarCorte()">Intentar otra vez</button></div>';
+  else {
+    if (mal.length) h += '<div class="tit">Hay ' + mal.length + (mal.length === 1 ? " cosa" : " cosas") + " por arreglar</div>";
+    else h += '<div class="aviso v"><b>Todo cuadra.</b></div>';
+    for (i = 0; i < mal.length; i++) {
+      m = mal[i];
+      // `t` lo arma la base (corte_revisar) con <b> y nada mas: no lleva texto de la cajera.
+      h += '<div class="aviso r">' + m.t + (m.a ? '<button onclick="arreglar(' + i + ')">' + esc(m.a.etiqueta) + "</button>" : "") + "</div>";
+    }
+    if (bien.length) { h += '<div class="caja">'; for (i = 0; i < bien.length; i++) h += '<div class="ok">' + esc(bien[i]) + "</div>"; h += "</div>"; }
+  }
+
+  if (!C.revisando && C.rev) {
+    if (r.bloquea) h += '<button class="grande" disabled>' + esc(r.bloquea) + "</button>";
+    else if (mal.length) h += '<button class="grande b-ambar" onclick="guardarCorte()">Guardar con ' + mal.length + (mal.length === 1 ? " pendiente" : " pendientes") + "<small>el dueño lo verá marcado</small></button>";
+    else h += '<button class="grande b-verde" onclick="guardarCorte()">Guardar el corte</button>';
+  }
+  h += '<button class="grande b-liso" onclick="tomar(\'corte\')">Tomar otra foto del corte</button>';
+  h += '<button class="grande b-liso" onclick="cancelarCorte()">Cancelar</button>';
+  pant(h);
+}
+function cambioCorte(campo, valor) {
+  CO.corte[campo] = campo === "fecha" ? (valor || null) : num(valor);
+  CO.retomado = false; guardarBorrador(); revisarCorte();
+}
+function cambioSalida(i, campo, valor) { CO.corte.salidas[i][campo] = num(valor); guardarBorrador(); revisarCorte(); }
+function quitarSalida(i) { CO.corte.salidas.splice(i, 1); guardarBorrador(); revisarCorte(); }
+function arreglar(i) {
+  var m = (CO.rev.problemas || [])[i], a = m && m.a, s, j;
+  if (!a) return;
+  if (a.subir) { CO.folioPedido = a.subir; tomar("valeDelCorte"); return; }
+  if (a.agregar) CO.corte.salidas.push({ folio: a.agregar, monto: a.monto });
+  else if (a.campo === "salida") { s = CO.corte.salidas; for (j = 0; j < s.length; j++) if (Number(s[j].folio) === Number(a.folio)) s[j].monto = a.valor; }
+  else if (a.campo) CO.corte[a.campo] = a.valor;
+  guardarBorrador(); revisarCorte();
+}
+function volverAlCorte() { if (!CO) { inicio(); return; } revisarCorte(); }
+function revisarCorte() {
+  var mi = ++PASO, C = CO;
+  C.revisando = true; pintarCorte();
+  llamar("/corte-revisar", { corte: C.corte }).then(function (d) {
+    if (mi !== PASO || CO !== C) return;
+    C.revisando = false; C.rev = d; pintarCorte();
+  }, function (e) {
+    if (mi !== PASO || CO !== C || e.message === "NIP") return;
+    C.revisando = false; C.rev = null; pintarCorte();
+  });
+}
+function cancelarCorte() {
+  if (!confirm("¿Cancelar este corte? Lo que corregiste se pierde.")) return;
+  CO = null; guardarBorrador(); inicio();
+}
+function guardarCorte() {
+  if (ENVIANDO) return;
+  var C = CO, n = ((C.rev || {}).problemas || []).length, cuerpo;
+  if (n && !confirm("El corte se guarda con " + n + (n === 1 ? " pendiente" : " pendientes") + " y el dueño lo verá marcado. ¿Guardar así?")) return;
+  cuerpo = JSON.parse(JSON.stringify(C.corte));
+  cuerpo.lectura = C.lectura;
+  ENVIANDO = true;
+  leyendo("Guardando el corte…", null);
+  llamar("/corte-guardar", { corte: cuerpo }).then(function (d) {
+    ENVIANDO = false;
+    CO = null; guardarBorrador();
+    var dep = d.deposito || {};
+    pant('<div class="aviso ' + (d.pendientes ? "a" : "v") + '"><b>Corte ' + f4(d.folio) + " guardado" + (d.pendientes ? " con " + d.pendientes + (d.pendientes === 1 ? " pendiente." : " pendientes.") : ".") + "</b></div>" +
+         '<div class="caja"><div class="tit" style="margin:0 0 6px">Lleva a la caja fuerte</div>' +
+         '<div class="fila"><span class="et">Pesos</span><span class="va">' + p(dep.pesos) + "</span></div>" +
+         '<div class="fila"><span class="et">Dólares</span><span class="va">US$' + esc(dep.usd || 0) + "</span></div>" +
+         '<div class="muted" style="font-size:14px;margin-top:6px">El fondo de ' + p(d.fondo) + " se queda en la caja.</div></div>" +
+         '<button class="grande" onclick="refrescarInicio(inicio)">Terminar</button>');
+    refrescarInicio(null);
+  }, function (e) {
+    ENVIANDO = false;
+    if (e.message === "NIP") return;
+    CO = C; C.rev = C.rev || {}; alert("No se guardó: " + e.message); revisarCorte();
+  });
+}
+
+/* ============================ arranque ============================ */
+$("cam").onchange = fotoElegida;
+if (NIP) cargarInicio(true); else pedirNip("");
+</script>
+</body>
+</html>
