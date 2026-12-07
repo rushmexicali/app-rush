@@ -4498,7 +4498,8 @@ function cchAbrir(html, foco) {
 function cchTcTxt(n) { n = num(n); return Math.abs(Math.round(n * 100) / 100 - n) < 0.0000001 ? n.toFixed(2) : String(n); }
 // (266, A8) Un vale de nomina: el adelanto existe con otro monto que el del vale.
 function cchOtroMonto(v) { return !!v.en_nomina && v.adelanto_monto != null && Math.abs(num(v.adelanto_monto) - num(v.monto)) > 0.004; }
-function cchSinFoto(x) { return x.foto === false ? ' <span class="chip ambar">sin foto</span>' : ""; }
+// "foto caducada" (268): el archivo se borro a los 30 dias; el registro del vale sigue completo. No es "sin foto".
+function cchSinFoto(x) { return x.foto !== false ? "" : x.foto_caducada ? ' <span class="chip">foto caducada</span>' : ' <span class="chip ambar">sin foto</span>'; }
 
 function vCajaChica(v, pinta) {
   if (!esMes(v.mes)) v.mes = mesLocal();
@@ -4635,8 +4636,8 @@ function cchHTML(v, d) {
 }
 
 // --- la foto de un vale o de un corte: un enlace firmado que dura 15 minutos ---
-function cchFoto(clase, folio, hay) {
-  if (!hay) return '<div class="muted chico-t">Sin foto guardada.</div>';
+function cchFoto(clase, folio, hay, caducada) {
+  if (!hay) return '<div class="muted chico-t">' + (caducada ? "La foto se borró al cumplir su plazo de guardado. Los datos del registro siguen completos." : "Sin foto guardada.") + "</div>";
   var mi = ++CCH.modal;
   pedirJSON("/caja-foto?clase=" + clase + "&folio=" + folio).then(function (d) {
     var el = document.getElementById("cch-foto");
@@ -4654,7 +4655,7 @@ function cchValeVer(folio) {
   var v = cchVale(folio), nomina, s;
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
-  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
+  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
   s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)));
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
@@ -4673,7 +4674,7 @@ function cchCorte(folio) {
   var c = cchCorteDe(folio), s, i, det, x;
   if (!c) return;
   det = c.detalle || [];
-  s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + "</h2>" + cchFoto("corte", c.folio, c.foto);
+  s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + "</h2>" + cchFoto("corte", c.folio, c.foto, c.foto_caducada);
   if (c.cancelado) s += '<div class="aviso rojo"><b>Corte anulado</b>' + (c.cancelado_por ? " por " + h(c.cancelado_por) : "") + (c.cancelado_nota ? ": " + h(c.cancelado_nota) : "") + ". Su depósito salió de la caja fuerte y sus vales quedaron sin corte.</div>";
   for (i = 0; i < (c.pendientes || []).length; i++) s += '<div class="aviso">' + h(c.pendientes[i]) + "</div>";
   s += '<dl class="kv" style="grid-template-columns:1fr auto">';
