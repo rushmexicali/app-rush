@@ -4635,14 +4635,18 @@ var FIN_CARTA_TEXTO = [
   "Expreso que no tengo ninguna prestación que reclamarles por ningún concepto, porque siempre recibí los pagos correspondientes de mis salarios devengados, tiempo extraordinario cuando lo laboré, vacaciones, prima vacacional, aguinaldo, séptimos días y días festivos que tuve derecho conforme a Ley, no sufriendo con motivo ni en el desempeño de mi trabajo ninguna clase de accidente, ni riesgo profesional, encontrándome a la fecha física y emocionalmente sano.",
   "Por lo anterior, les agradezco las atenciones que me brindaron durante el tiempo en que desempeñé mis labores en esta empresa."
 ];
-var FIN_CSS_CARTA = "@page{size:letter;margin:25mm}body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000;margin:28px}h1{text-align:center;font-size:14pt;margin:0 0 30px}" +
-  ".der{text-align:right;margin:0 0 30px}.dest{font-weight:700;margin:0 0 26px}.j{text-align:justify;text-indent:2.5em;margin:0 0 12px}.at{text-align:center;font-weight:700;margin:46px 0 60px}.firma{text-align:center;margin:0}" +
-  ".huellas{display:flex;justify-content:space-around;margin-top:44px}.huella{width:32mm;height:38mm;border:1px solid #000;display:flex;align-items:flex-end;justify-content:center;text-align:center;font-size:8pt;line-height:1.2;padding-bottom:3px;box-sizing:border-box}@media print{body{margin:0}}";
+// La carta cabe en UNA hoja carta (7/dic/2026: con dos huellas abajo se partia en dos al imprimir). La firma va
+// centrada y la huella, una sola, a su derecha en el mismo renglon. El margen de @page va en cero y el margen
+// real es el padding del body: asi el navegador no imprime su encabezado ni su pie (fecha, titulo, about:blank).
+var FIN_CSS_CARTA = "@page{size:letter;margin:0}html,body{margin:0}body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000;padding:20mm 25mm;box-sizing:border-box}h1{text-align:center;font-size:14pt;margin:0 0 26px}" +
+  ".der{text-align:right;margin:0 0 26px}.dest{font-weight:700;margin:0 0 22px}.j{text-align:justify;text-indent:2.5em;margin:0 0 12px}.at{text-align:center;font-weight:700;margin:38px 0 0}" +
+  ".pie{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;column-gap:6mm;margin-top:16mm;break-inside:avoid;page-break-inside:avoid}.firma{text-align:center;margin:0;max-width:86mm}" +
+  ".huella{width:28mm;height:34mm;border:1px solid #000;display:flex;align-items:flex-end;justify-content:center;text-align:center;font-size:8pt;line-height:1.2;padding-bottom:3px;box-sizing:border-box}";
 function finCartaHTML(c) {
   // 271: el destinatario es un renglon (el patron es una persona fisica); el segundo renglon solo sale si la base lo trae.
   var s = '<h1>CARTA RENUNCIA</h1><p class="der">' + h(c.lugar_y_fecha) + '</p><p class="dest">' + h(c.patron) + ".<br>" + (c.representante ? h(c.representante) + ".<br>" : "") + "PRESENTE.-</p>", i;
   for (i = 0; i < FIN_CARTA_TEXTO.length; i++) s += '<p class="j">' + FIN_CARTA_TEXTO[i] + "</p>";
-  return s + '<p class="at">ATENTAMENTE</p><p class="firma">_______________________________<br>Firma<br><b>' + h(c.empleado) + '</b></p><div class="huellas"><div class="huella">HUELLA<br>DACTILAR</div><div class="huella">HUELLA<br>DACTILAR</div></div>';
+  return s + '<p class="at">ATENTAMENTE</p><div class="pie"><div></div><p class="firma">_______________________________<br>Firma<br><b>' + h(c.empleado) + '</b></p><div class="huella">HUELLA<br>DACTILAR</div></div>';
 }
 function finCarta() {
   var p = finPersona(), r = FIN.r, w;
