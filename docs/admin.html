@@ -306,6 +306,7 @@
   .nom-h3 { font-size:12px; margin:16px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
   .nom-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
   .nom-form .campo { margin:0; }
+  .fin-calc { opacity:.45; transition:opacity .15s; }
   .nom-calc { background:var(--card2); border-radius:10px; padding:12px; display:grid; gap:6px; font-size:14px; }
   .nom-ln { display:flex; justify-content:space-between; gap:10px; font-variant-numeric:tabular-nums; } .nom-ln.menos { color:var(--rojo); }
   .nom-ln.tot { border-top:1px solid var(--borde); padding-top:8px; font-weight:800; font-size:17px; }
@@ -3988,9 +3989,12 @@ function vNomina(v, pinta) {
       if (token !== TOKEN) return;
       if (!d || !d.personas || !d.parametros) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la lista.")); return; }
       NOM.lista = d;
+      // Con la fecha del salario nuevo a medio teclear no se reconstruye la tabla: se perderia (auditoria P-3).
+      if (sub === "parametros" && document.getElementById("nom-lista-parametros") && nomFechaEnUso("nsal-desde")) return;
       t = nomTecleando();
       pinta(nomSubs(v) + (sub === "empleados" ? nomEmpleadosHTML(d) : nomParametrosHTML(d)));
       nomReponer(t, false);
+      if (sub === "parametros") nomSalLimpiaSiYa(d);
     }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
     return;
   }
@@ -4216,7 +4220,7 @@ function nomCerrarModal() { NOM.abierto = null; cerrar(); }
 // antes de hacerlo se apunta donde esta el cursor y lo que lleva escrito sin
 // mandar, y despues se repone. Tambien el renglon de "adelanto nuevo", que no
 // se manda hasta tocar su boton.
-var NOM_NUEVO = ["na-dia", "na-monto", "na-folio"];
+var NOM_NUEVO = ["na-dia", "na-monto", "na-folio", "nsal-desde", "nsal-monto"];   // lo tecleado sin mandar que se conserva al repintar
 function nomTecleando() {
   var r = [], el = null, i, x, sucio;
   try { el = document.activeElement; } catch (e) { el = null; }
@@ -4490,34 +4494,54 @@ function nomSalariosHTML(l) {
     x = ss[i];
     s += "<tr><td>" + (i === 0 ? "Desde el inicio" : h(nomFechaAnio(x.desde))) + '</td><td class="num">' + nomPesos(x.monto) + "</td><td>" +
       (x.vigente ? '<span class="chip verde">Vigente hoy</span>' : x.futuro ? '<span class="chip cian">Programado</span>' : '<span class="chip">Anterior</span>') + "</td><td>" +
-      (x.futuro ? '<button type="button" class="liso chico" ' + act("nomSalQuitar", x.desde, Number(x.monto)) + ">Quitar</button>" : "") + "</td></tr>";
+      ((x.quitable === undefined ? x.futuro : x.quitable) ? '<button type="button" class="liso chico" ' + act("nomSalQuitar", x.desde, Number(x.monto), !x.futuro) + ">Quitar</button>" : "") + "</td></tr>";
   }
   if (!ss.length) s += '<tr><td colspan="4" class="muted">Sin salarios registrados</td></tr>';
   s += '</tbody></table></div><div class="fila" style="margin-top:8px;align-items:flex-end"><div class="campo" style="margin:0"><label for="nsal-desde">Nuevo salario desde</label><input id="nsal-desde" type="date"></div>' +
-    '<div class="campo" style="margin:0"><label for="nsal-monto">Salario diario</label><input id="nsal-monto" type="number" min="1" step="0.01" style="width:130px"></div><button type="button" ' + act("nomSalProgramar") + ">Programar</button></div>" +
-    '<div class="nota" style="max-width:560px">La nómina paga cada día al salario de su fecha: la semana en que el salario cambia sale mixta. El «llega hasta» de cada persona y el tope de la transferencia <b>suben junto con el salario</b> (se conserva el monto fijo de cada quien). Para corregir el monto del salario vigente hoy, cámbialo arriba. Las semanas cerradas no cambian.</div>';
+    '<div class="campo" style="margin:0"><label for="nsal-monto">Salario diario</label><input id="nsal-monto" type="number" min="1" step="0.01" style="width:130px" ' + on("keydown", "nomSalTecla") + '></div><button type="button" ' + act("nomSalProgramar") + ">Programar</button></div>" +
+    '<div class="nota" style="max-width:560px">La nómina paga cada día al salario de su fecha: la semana en que el salario cambia sale mixta. El «llega hasta» de cada persona y el tope de la transferencia <b>suben junto con el salario</b> (se conserva el monto fijo de cada quien). Para corregir el monto del salario vigente hoy, cámbialo arriba: si ese salario ya se usó en semanas cerradas, la corrección aplica desde la primera semana sin cerrar. Corregirlo mueve el «llega hasta» y el tope igual que un aumento. Un salario con fecha de hoy o pasada entra en vigor de inmediato (se confirma antes) y se puede quitar mientras su fecha esté en semanas sin cerrar. Las semanas cerradas no cambian.</div>';
   return s;
 }
 function nomSalProgramar() {
-  var d = $("#nsal-desde"), m = $("#nsal-monto"), desde = d ? d.value : "", monto = m ? Number(m.value) : 0;
+  var d = $("#nsal-desde"), m = $("#nsal-monto"), desde = d ? d.value : "", monto = m ? Number(m.value) : 0, hoy = NOM.lista && NOM.lista.hoy ? NOM.lista.hoy : hoyLocal();
   if (!esFecha(desde)) { toast("Elige la fecha desde la que aplica"); return; }
+  if (Number(desde.substring(0, 4)) < 2020) { toast("Revisa el año de la fecha"); return; }
   if (!(monto > 0)) { toast("Escribe el salario diario"); return; }
+  // Una fecha de hoy o pasada entra en vigor de inmediato: se confirma antes (auditoria B-3).
+  if (desde <= hoy) {
+    abrirSimple("¿Aplicar este salario desde una fecha que ya llegó?", "El salario mínimo de <b>" + nomPesos(monto) + "</b> aplicaría desde el <b>" + h(nomFechaAnio(desde)) +
+      "</b>: <b>entra en vigor de inmediato</b> y las semanas sin cerrar se recalculan con él desde ese día. Mientras esa fecha esté en semanas sin cerrar se puede quitar. Queda en la bitácora.",
+      "/nomina-salario", { desde: desde, monto: monto }, "Sí, aplicar");
+    return;
+  }
+  if (NOM.salEnviando) return;                    // un doble toque no manda dos veces
+  NOM.salEnviando = true;
   accion("/nomina-salario", { desde: desde, monto: monto }).then(function (r) {
+    NOM.salEnviando = false;
     if (!r.ok) toast(r.error || "No se pudo guardar"); else toast(r.sin_cambio ? "Sin cambio" : "Programado: " + nomPesos(monto) + " desde el " + nomFechaAnio(desde));
     NOM.fresco = false; if (VISTA.n === "nomina") render();
-  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+  }, function (e) { NOM.salEnviando = false; if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
 }
-function nomSalQuitar(desde, monto) {
-  abrirSimple("¿Quitar el salario programado?", "El salario mínimo de <b>" + nomPesos(monto) + "</b> programado desde el <b>" + h(nomFechaAnio(desde)) + "</b> deja de aplicar: esas semanas se calculan con el salario anterior. Queda en la bitácora.",
+function nomSalTecla(e) { if (e && e.key === "Enter") nomSalProgramar(); }
+function nomFechaEnUso(id) { var a = null; try { a = document.activeElement; } catch (e) { a = null; } return !!a && a.id === id; }
+// Lo tecleado en "Nuevo salario desde" se conserva al repintar (NOM_NUEVO); cuando ese salario ya
+// quedo en la tabla, las dos casillas se limpian.
+function nomSalLimpiaSiYa(l) {
+  var d = $("#nsal-desde"), m = $("#nsal-monto"), ss = l && l.salarios ? l.salarios : [], i;
+  if (!d || !m || !d.value || m.value === "") return;
+  for (i = 0; i < ss.length; i++) if (ss[i].desde === d.value && Number(ss[i].monto) === Number(m.value)) { d.value = ""; m.value = ""; return; }
+}
+function nomSalQuitar(desde, monto, vigente) {
+  abrirSimple(vigente ? "¿Quitar este salario?" : "¿Quitar el salario programado?", "El salario mínimo de <b>" + nomPesos(monto) + "</b> que aplica desde el <b>" + h(nomFechaAnio(desde)) + "</b> deja de aplicar: " +
+    (vigente ? "<b>ya está en vigor</b>, así que las semanas sin cerrar se recalculan con el salario anterior." : "esas semanas se calculan con el salario anterior.") + " Queda en la bitácora.",
     "/nomina-salario", { desde: desde, quitar: true }, "Sí, quitar");
 }
-
 // ---- finiquito por renuncia (270) -------------------------------------
 // Calculadora: NO guarda nada ni toca la nomina. La regla vive en la base
 // (finiquito_calculo): aqui se capturan los datos y se pinta lo que contesta.
 // La carta de renuncia sale de finiquito_carta (a quien va dirigida vive en
 // la base) y lleva la fecha de salida del calculo que esta en pantalla.
-var FIN = { ini: null, f: null, r: null, err: "", seq: 0 };
+var FIN = { ini: null, f: null, r: null, err: "", seq: 0, calculando: false, propio: false, carta: false };
 function finNuevo() { return { persona: "", ingreso: "", salida: FIN.ini && FIN.ini.hoy ? FIN.ini.hoy : "", salario: "", vac: "no", vacDias: "", debe: "no", dias: "", aguinaldo: "no" }; }
 function finPersona() {
   var ps = FIN.ini && FIN.ini.personas ? FIN.ini.personas : [], i;
@@ -4530,13 +4554,21 @@ function finD(n) { return Number(n || 0).toFixed(2); }
 // 0002, 0020, 0202): hasta que el año es de verdad no se calcula nada.
 function finFecha(x) { return esFecha(x) && Number(String(x).substring(0, 4)) >= 1900; }
 function finVista(v, pinta, token) {
-  var t;
+  var t, a = null;
   // Cada vez que se ABRE la calculadora empieza limpia, con todo en "No" (7/dic/2026): no
   // guarda nada, y lo que se eligio para un finiquito no debe quedarse puesto para el siguiente.
   // "Se abre" = lo que hay pintado no es la calculadora; un repintado dentro de ella no la toca.
-  if (!document.getElementById("fin-vista")) { FIN.seq++; FIN.f = null; FIN.r = null; FIN.err = ""; }
+  // Y al abrirse vuelve a pedir la lista de empleados, "hoy" y el salario minimo (auditoria P-4):
+  // un panel abierto desde ayer prellenaba la salida, que es la fecha de la carta, con el dia de ayer.
+  if (!document.getElementById("fin-vista")) { FIN.seq++; FIN.f = null; FIN.r = null; FIN.err = ""; FIN.calculando = false; FIN.ini = null; }
   if (FIN.ini) {
     if (!FIN.f) FIN.f = finNuevo();
+    // Un repintado que NO pidio la calculadora (la respuesta tardia de otra parte de Nomina) no
+    // reconstruye el formulario con una fecha a medio teclear: se perderia (auditoria P-2).
+    if (!FIN.propio) {
+      try { a = document.activeElement; } catch (e) { a = null; }
+      if (a && (a.id === "fin-ingreso" || a.id === "fin-salida")) return;
+    }
     t = nomTecleando(); pinta(nomSubs(v) + finHTML()); nomReponer(t, false);
     return;
   }
@@ -4549,6 +4581,8 @@ function finVista(v, pinta, token) {
     pinta(nomSubs(v) + finHTML());
   }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
 }
+// Un repintado completo pedido por la propia calculadora (un Si/No que abre su casilla, Limpiar).
+function finRender() { FIN.propio = true; try { render(); } finally { FIN.propio = false; } }
 function finSiNo(id, etiqueta, campo, valor, nota) {
   return '<div class="campo"><label for="' + id + '">' + etiqueta + '</label><select id="' + id + '" ' + on("change", "finCampo", campo) + ">" + opcion("no", "No", valor) + opcion("si", "Sí", valor) + "</select>" + (nota ? '<div class="nota">' + nota + "</div>" : "") + "</div>";
 }
@@ -4558,7 +4592,7 @@ function finHTML() {
   min = r ? r.salario_minimo : ini.salario_minimo;
   s = '<div class="card" id="fin-vista"><div class="fila entre" style="flex-wrap:nowrap;align-items:flex-start"><div><h2 style="margin:0">Finiquito por renuncia</h2><div class="muted chico-t" style="margin-top:4px">Calculadora: no guarda nada ni toca la nómina. Aguinaldo proporcional, vacaciones proporcionales, prima vacacional y salario pendiente; sin prima de antigüedad.</div></div>' +
     '<button type="button" ' + act("finLimpiar") + ">Limpiar</button></div>" +
-    '<div class="grid2" style="margin-top:14px"><div><h3 class="nom-h3" style="margin-top:0">Datos</h3><div class="form nom-form" style="align-items:start">' +
+    '<div class="grid2" style="margin-top:14px"><div><h3 class="nom-h3" style="margin-top:0">Datos</h3><div class="form nom-form" style="align-items:start;grid-template-columns:repeat(auto-fit,minmax(max(190px,40%),1fr))">' +
     '<div class="campo" style="grid-column:1/-1"><label for="fin-persona">Empleado</label><select id="fin-persona" ' + on("change", "finCampo", "persona") + ">" + ops + "</select></div>" +
     '<div class="campo"><label for="fin-ingreso">Fecha de ingreso</label><input id="fin-ingreso" type="date" value="' + h(f.ingreso) + '" ' + on("change", "finCampo", "ingreso") + "></div>" +
     '<div class="campo"><label for="fin-salida">Fecha de salida</label><input id="fin-salida" type="date" value="' + h(f.salida) + '" ' + on("change", "finCampo", "salida") + '><div class="nota">Es la fecha que lleva la carta de renuncia.</div></div>' +
@@ -4570,42 +4604,66 @@ function finHTML() {
     s += '<div class="campo"><label for="fin-dias">Días trabajados que se le deben</label><input id="fin-dias" type="number" min="0" step="0.5" value="' + h(f.dias !== "" ? f.dias : (sp ? sp.dias_sugeridos : "")) + '" ' + on("change", "finCampo", "dias") + '><div class="nota" id="fin-dias-nota">' + finDiasNota(sp) + "</div></div>";
   } else s += "<div></div>";
   s += finSiNo("fin-aguinaldo", "¿Ya se le pagó el aguinaldo de este año?", "aguinaldo", f.aguinaldo, "Si ya lo recibió completo, el aguinaldo proporcional va en cero.") +
-    '</div></div><div><h3 class="nom-h3" style="margin-top:0">Cálculo</h3><div id="fin-res">' + finResHTML() + "</div></div></div></div>";
+    '</div></div><div><h3 class="nom-h3" style="margin-top:0">Cálculo</h3><div id="fin-res"' + (FIN.calculando ? ' class="fin-calc"' : "") + ">" + finResHTML() + "</div></div></div></div>";
   return s;
 }
 function finSalarioNota(min) {
-  var f = FIN.f;
-  return f.salario !== "" && Number(f.salario) !== Number(min)
-    ? "Escrito a mano. El salario mínimo de la frontera norte en la fecha de salida es " + nomPesos(min) + '. <button type="button" class="enlace" ' + act("finCampo", "salario", "") + ">Volver al mínimo</button>"
-    : "Prellenado con el salario mínimo de la frontera norte vigente en la fecha de salida (" + nomPesos(min) + ").";
+  var f = FIN.f, p = finPersona(), ojo;
+  // Para quien gana mas que el minimo (comisionista, o base con monto fijo) el prellenado no es su salario.
+  ojo = p && p.gana_mas && f.salario === "" ? ' <b>Esta persona gana más que el mínimo</b> (es comisionista o tiene «llega hasta»): escribe su salario diario real.' : "";
+  if (f.salario !== "" && Number(f.salario) !== Number(min))
+    return "Escrito a mano. El salario mínimo de la frontera norte en la fecha de salida es " + nomPesos(min) + '. <button type="button" class="enlace" ' + act("finCampo", "salario", "") + ">Volver al mínimo</button>";
+  // Sin calculo todavia, el minimo que se ve es el de HOY (auditoria P-8).
+  return (FIN.r ? "Prellenado con el salario mínimo de la frontera norte vigente en la fecha de salida (" + nomPesos(min) + ")."
+    : "Prellenado con el salario mínimo de la frontera norte vigente hoy (" + nomPesos(min) + "); con las dos fechas puestas se ajusta al de la fecha de salida.") + ojo;
 }
 function finDiasNota(sp) {
-  var f = FIN.f;
-  return sp ? "Sugerido: " + sp.dias_sugeridos + " día(s) trabajado(s), del lunes " + h(nomDiaMes(sp.semana_desde)) + " a la fecha de salida" +
-      (sp.incluye_semana_anterior ? ", más la semana anterior completa (del " + h(nomDiaMes(sp.anterior_desde)) + " al " + h(nomDiaMes(sp.anterior_hasta)) + ": 6 días), que se paga el martes " + h(nomDiaMes(sp.anterior_se_paga)) + ". Si esa semana ya se le pagó, réstale 6" : "") +
-      ". Se pagan con el séptimo día proporcional (× 7/6). Cámbialo si faltó o descansó." +
-      (f.dias !== "" && Number(f.dias) !== Number(sp.dias_sugeridos) ? ' <button type="button" class="enlace" ' + act("finCampo", "dias", "") + ">Volver a lo sugerido</button>" : "")
-    : "Días trabajados (lunes a sábado) que no se le han pagado. Con las fechas puestas se sugiere solo.";
+  var f = FIN.f, t;
+  if (!sp) return "Días trabajados (lunes a sábado) que no se le han pagado. Con las fechas puestas se sugiere solo.";
+  // 272: si entro despues del lunes del periodo, la sugerencia cuenta desde su ingreso
+  if (sp.desde_ingreso) {
+    t = "Sugerido: " + sp.dias_sugeridos + " día(s) trabajado(s) de lunes a sábado, desde su ingreso (" + h(nomDiaMes(sp.cuenta_desde)) + ") a la fecha de salida" +
+      (sp.incluye_semana_anterior ? ", contando los de la semana anterior, que se paga el martes " + h(nomDiaMes(sp.anterior_se_paga)) + ". Si esa semana ya se le pagó, réstale esos días" : "");
+  } else {
+    t = "Sugerido: " + sp.dias_sugeridos + " día(s) trabajado(s), del lunes " + h(nomDiaMes(sp.semana_desde)) + " a la fecha de salida" +
+      (sp.incluye_semana_anterior ? ", más la semana anterior completa (del " + h(nomDiaMes(sp.anterior_desde)) + " al " + h(nomDiaMes(sp.anterior_hasta)) + ": 6 días), que se paga el martes " + h(nomDiaMes(sp.anterior_se_paga)) + ". Si esa semana ya se le pagó, réstale 6" : "");
+  }
+  return t + ". Se pagan con el séptimo día proporcional (× 7/6). Cámbialo si faltó o descansó." +
+    (f.dias !== "" && Number(f.dias) !== Number(sp.dias_sugeridos) ? ' <button type="button" class="enlace" ' + act("finCampo", "dias", "") + ">Volver a lo sugerido</button>" : "");
 }
-// Pinta el resultado de un calculo. Si quien esta en uso es una casilla de la propia
-// calculadora, NO se reconstruye el formulario: se retocan el resultado y las notas por su id.
-// Reconstruirlo cambia la casilla por una nueva, y en una fecha a medio teclear eso regresa el
-// cursor al dia: "15/01/2027" tecleado sobre otra fecha quedaba en "05" (medido en Chrome, 7/dic/2026).
+// Pinta el resultado de un calculo SIN reconstruir el formulario: se retocan el resultado, las
+// notas y los dos valores prellenados por su id. Reconstruirlo cambia cada casilla por una nueva:
+// en una fecha a medio teclear eso regresa el cursor al dia (teclear una fecha sobre otra la
+// descomponia: medido en Chrome el 7/dic/2026, quedo "05/dic" y "20/feb" segun el caso), y al
+// salir de una casilla con Tab o con un clic se perdia el foco o el clic (auditoria P-6).
+// Solo si la calculadora no esta pintada se cae al repintado completo.
 function finRepinta() {
   var f = FIN.f, r = FIN.r, ini = FIN.ini, a = null, res, el, min, sp;
   if (!(VISTA.n === "nomina" && VISTA.sub === "finiquito")) return;
   try { a = document.activeElement; } catch (e) { a = null; }
   res = document.getElementById("fin-res");
-  if (!f || !ini || !res || !a || !a.id || String(a.id).indexOf("fin-") !== 0) { render(); return; }
+  if (!f || !ini || !res) { finRender(); return; }
   res.innerHTML = finResHTML();
+  res.className = FIN.calculando ? "fin-calc" : "";
   min = r ? r.salario_minimo : ini.salario_minimo;
   sp = r ? r.salario_pendiente : null;
+  // Una casilla automatica (sin valor a mano) lleva el valor de la base; la que esta en uso solo
+  // se rellena si quedo VACIA (vaciarla y dar Enter es "volver a lo automatico": auditoria P-5).
   el = document.getElementById("fin-salario");
-  if (el && el !== a && f.salario === "") { el.value = String(min); el.defaultValue = el.value; }
+  if (el && f.salario === "" && (el !== a || el.value === "")) { el.value = String(min); el.defaultValue = el.value; }
   el = document.getElementById("fin-salario-nota"); if (el) el.innerHTML = finSalarioNota(min);
   el = document.getElementById("fin-dias");
-  if (el && el !== a && f.dias === "") { el.value = sp ? String(sp.dias_sugeridos) : ""; el.defaultValue = el.value; }
+  if (el && f.dias === "" && (el !== a || el.value === "")) { el.value = sp ? String(sp.dias_sugeridos) : ""; el.defaultValue = el.value; }
   el = document.getElementById("fin-dias-nota"); if (el) el.innerHTML = finDiasNota(sp);
+}
+// Mientras llega un calculo, el resultado que se ve es el ANTERIOR: se atenua y la carta se
+// apaga, para que no salga con la fecha del calculo viejo (auditoria P-1).
+function finEspera(si) {
+  var res, b;
+  FIN.calculando = !!si;
+  if (!(VISTA.n === "nomina" && VISTA.sub === "finiquito")) return;
+  res = document.getElementById("fin-res"); if (res) res.className = si ? "fin-calc" : "";
+  b = document.getElementById("fin-carta"); if (b && si) b.disabled = true;
 }
 function finResHTML() {
   var r = FIN.r, p = finPersona(), s, i, ag, va, sp, hay;
@@ -4620,7 +4678,7 @@ function finResHTML() {
     (sp.debe ? nomLn("Salario pendiente: " + sp.dias + " días × 7/6 = " + finD(sp.dias_pagados) + " días", nomPesos(sp.monto)) : "") +
     '<div class="nom-ln tot"><span>Total del finiquito</span><span>' + nomPesos(r.total) + "</span></div></div>";
   for (i = 0; r.avisos && i < r.avisos.length; i++) s += '<div class="aviso ambar" style="margin-top:8px">' + h(r.avisos[i]) + "</div>";
-  hay = !!p && FIN.ini.carta_lista !== false;
+  hay = !!p && FIN.ini.carta_lista !== false && !FIN.calculando;
   s += '<div class="fila" style="margin-top:14px"><button type="button" class="primario" id="fin-carta" ' + act("finCarta") + (hay ? "" : " disabled") + ">Generar Carta de Renuncia</button></div>" +
     '<div class="nota">' + (FIN.ini.carta_lista === false ? "Falta configurar a quién va dirigida la carta."
       : p ? "A nombre de <b>" + h(p.nombre) + "</b>, con fecha <b>" + h(r.salida_en_letras) + "</b> (la fecha de salida de este cálculo). Se abre lista para imprimir o para guardarla como PDF."
@@ -4637,30 +4695,32 @@ function finCampo(campo, valor) {
   var f = FIN.f;
   if (!f) return;
   valor = valor === undefined || valor === null ? "" : String(valor);
-  if ((campo === "salario" || campo === "vacDias" || campo === "dias") && valor !== "" && (isNaN(Number(valor)) || Number(valor) < 0)) { toast("Escribe un número"); render(); return; }
+  if ((campo === "salario" || campo === "vacDias" || campo === "dias") && valor !== "" && (isNaN(Number(valor)) || Number(valor) < 0)) { toast("Escribe un número"); finRender(); return; }
   f[campo] = valor;
   if (campo === "salida") f.dias = "";          // los dias sugeridos dependen de la fecha de salida
-  if (campo === "persona") { render(); return; }   // el empleado no cambia el calculo: solo la carta
-  if (campo === "vac" || campo === "debe") render();   // abre o cierra su casilla de dias, sin esperar al calculo
+  if (campo === "persona") { finRender(); return; }   // el empleado no cambia el calculo: solo la carta y la nota del salario
+  if (campo === "vac" || campo === "debe") finRender();   // abre o cierra su casilla de dias, sin esperar al calculo
   finCalcular();
 }
 function finCalcular() {
   var f = FIN.f, mi = ++FIN.seq;
-  function pinta() { finRepinta(); }
-  if (!finFecha(f.ingreso) || !finFecha(f.salida)) { FIN.r = null; FIN.err = ""; pinta(); return; }
+  if (!finFecha(f.ingreso) || !finFecha(f.salida)) { FIN.r = null; FIN.err = ""; FIN.calculando = false; finRepinta(); return; }
+  finEspera(true);
   accion("/finiquito-calculo", finCuerpo()).then(function (r) {
     if (mi !== FIN.seq) return;                   // ya viene otra respuesta mas nueva
+    FIN.calculando = false;
     if (!r || !r.ok) { FIN.r = null; FIN.err = (r && r.error) || "No se pudo calcular"; }
     else { FIN.r = r; FIN.err = ""; }
-    pinta();
+    finRepinta();
   }, function (e) {
     if (e && e.message === "codigo") return;
     if (mi !== FIN.seq) return;
+    FIN.calculando = false;
     FIN.r = null; FIN.err = "No se pudo calcular: " + (e && e.message ? e.message : "sin conexión");
-    pinta();
+    finRepinta();
   });
 }
-function finLimpiar() { FIN.seq++; FIN.f = finNuevo(); FIN.r = null; FIN.err = ""; render(); }
+function finLimpiar() { FIN.seq++; FIN.f = finNuevo(); FIN.r = null; FIN.err = ""; FIN.calculando = false; finRender(); }
 // El texto es el del formato de la empresa; solo cambian la fecha y el nombre. (El formato decia
 // "en el desempeñe": el dueño pidio corregirlo, 7/dic/2026.)
 var FIN_CARTA_TEXTO = [
@@ -4684,18 +4744,22 @@ function finCartaHTML(c) {
 }
 function finCarta() {
   var p = finPersona(), r = FIN.r, w;
+  if (FIN.calculando) { toast("Espera a que termine el cálculo"); return; }
   if (!r || !r.ok) { toast("Primero completa el cálculo"); return; }
   if (!p) { toast("Elige al empleado"); return; }
+  if (FIN.carta) return;                          // ya se esta pidiendo una: un doble toque no abre dos
   // La ventana se abre YA, dentro del toque: si se abriera al llegar la respuesta, el navegador la bloquearia.
   w = window.open("", "_blank");
   if (!w) { toast("El navegador bloqueó la ventana de la carta: permite las ventanas emergentes de esta página"); return; }
   function cierra() { try { w.close(); } catch (e) {} }
+  FIN.carta = true;
   accion("/finiquito-carta", { persona: Number(p.id), fecha: r.salida }).then(function (c) {
+    FIN.carta = false;
     if (!c || !c.ok) { cierra(); toast((c && c.error) || "No se pudo generar la carta"); return; }
     w.document.write("<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Carta de renuncia · " + h(c.empleado) + " · " + h(c.fecha) + "</title><style>" + FIN_CSS_CARTA + "</style></head><body>" + finCartaHTML(c) + "</body></html>");
     w.document.close(); w.focus();
     setTimeout(function () { try { w.print(); } catch (e) {} }, 300);
-  }, function (e) { cierra(); if (e && e.message === "codigo") return; toast("No se pudo generar la carta: " + (e && e.message ? e.message : "sin conexión")); });
+  }, function (e) { FIN.carta = false; cierra(); if (e && e.message === "codigo") return; toast("No se pudo generar la carta: " + (e && e.message ? e.message : "sin conexión")); });
 }
 // FIN NOMINA (el arnes pruebas/panel-nomina.sh corta aqui)
 
@@ -5162,7 +5226,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   nomSub: nomSub, nomSemana: nomSemana, nomAbrir: nomAbrir, nomCerrarModal: nomCerrarModal, nomCampo: nomCampo, nomDia: nomDia, nomDiaRestaurar: nomDiaRestaurar,
   nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir, nomListaHoy: nomListaHoy,
   nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar,
-  nomSalProgramar: nomSalProgramar, nomSalQuitar: nomSalQuitar, finCampo: finCampo, finCarta: finCarta, finLimpiar: finLimpiar,   // 269 y 270
+  nomSalProgramar: nomSalProgramar, nomSalTecla: nomSalTecla, nomSalQuitar: nomSalQuitar, finCampo: finCampo, finCarta: finCarta, finLimpiar: finLimpiar,   // 269 y 270
   // Caja chica (262)
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
   cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
