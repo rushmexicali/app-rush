@@ -38,6 +38,7 @@
   button:hover { border-color:var(--muted); }
   button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   button:disabled { opacity:.45; cursor:not-allowed; }
+  .cch-conteo input:disabled { opacity:.35; cursor:not-allowed; }
   button.primario { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.peligro { background:var(--rojo); border-color:var(--rojo); color:#fff; }
   button.peligro.suave { background:transparent; color:var(--rojo); }
@@ -5117,53 +5118,97 @@ function cchRetiroGuardar() {
   if (!p && !u) { cchErr("Escribe cuánto se retira"); return; }
   cchMandar("/caja-retiro", { pesos: p || 0, usd: u || 0, que: document.getElementById("cch-que").value, nota: recortar(document.getElementById("cch-nota").value) }, "Retiro registrado");
 }
+// (274) El conteo se puede hacer de DOS formas, y cada apartado (pesos, dolares) escoge la suya:
+// escribir el MONTO DIRECTO, o contar los billetes. Lo que se escribe en una forma apaga las
+// casillas de la otra en ese mismo apartado (cchConteoBloquea); para cambiar de forma se borra lo
+// escrito. Un apartado que se deja vacio NO se cuenta: se queda como esta (no se manda).
 function cchConteo() {
   var c = (CCH.d && CCH.d.caja) || {}, s, i;
-  s = "<h2>Contar la caja fuerte</h2><div class=\"muted chico-t\">Cuántos billetes hay de cada uno. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste.</div>" +
-      '<table><tr><th>Pesos</th><th class="num">Cuántos</th><th class="num">Son</th></tr>';
+  s = "<h2>Contar la caja fuerte</h2><div class=\"muted chico-t\">En cada apartado escribe <b>el monto directo</b> o <b>cuenta los billetes</b>: las dos formas valen. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste. Un apartado que dejes vacío no se toca.</div>" +
+      '<table class="cch-conteo"><tr><th>Pesos</th><th class="num">Cuántos</th><th class="num">Son</th></tr>' +
+      '<tr><td><label for="cch-dp"><b>Monto directo en pesos</b></label></td><td class="num" colspan="2"><input type="text" inputmode="decimal" id="cch-dp" placeholder="sin contar billetes" style="width:190px;text-align:right" ' + on("input", "cchConteoSuma") + "></td></tr>" +
+      '<tr><td colspan="3" class="muted chico-t">o cuenta los billetes:</td></tr>';
   for (i = 0; i < CCH_DEN_P.length; i++)
     s += "<tr><td>Billetes de " + cchP(CCH_DEN_P[i]) + '</td><td class="num"><input type="text" inputmode="numeric" id="cch-p' + CCH_DEN_P[i] + '" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tp' + CCH_DEN_P[i] + '">—</td></tr>';
   s += '<tr><td>Monedas (en pesos)</td><td class="num"><input type="text" inputmode="decimal" id="cch-pm" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tpm">—</td></tr>';
-  s += '<tr><th>Dólares</th><th class="num">Cuántos</th><th class="num">Son</th></tr>';
+  s += '<tr><th>Dólares</th><th class="num">Cuántos</th><th class="num">Son</th></tr>' +
+       '<tr><td><label for="cch-du"><b>Monto directo en dólares</b></label></td><td class="num" colspan="2"><input type="text" inputmode="decimal" id="cch-du" placeholder="sin contar billetes" style="width:190px;text-align:right" ' + on("input", "cchConteoSuma") + "></td></tr>" +
+       '<tr><td colspan="3" class="muted chico-t">o cuenta los billetes:</td></tr>';
   for (i = 0; i < CCH_DEN_U.length; i++)
     s += "<tr><td>Billetes de US$" + CCH_DEN_U[i] + '</td><td class="num"><input type="text" inputmode="numeric" id="cch-u' + CCH_DEN_U[i] + '" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tu' + CCH_DEN_U[i] + '">—</td></tr>';
   s += '</table><div id="cch-res" class="aviso">Según los movimientos debe haber ' + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".</div>" + cchPie("Guardar el conteo", "cchConteoGuardar");
-  cchAbrir(s);
+  cchAbrir(s, "cch-dp");
 }
-// Lee las casillas del conteo. Devuelve { conteo, pesos, usd, lleno, mal }.
+function cchConteoTexto(id) { var el = document.getElementById(id); return el ? recortar(el.value) : ""; }
+// Las casillas de billetes de un apartado: sus ids.
+function cchConteoIds(usd) {
+  var den = usd ? CCH_DEN_U : CCH_DEN_P, l = [], i;
+  for (i = 0; i < den.length; i++) l.push("cch-" + (usd ? "u" : "p") + den[i]);
+  if (!usd) l.push("cch-pm");
+  return l;
+}
+// Lo escrito en una forma apaga la otra, apartado por apartado. Si por lo que sea hay texto en las
+// dos (no deberia: se apagan al teclear), manda el monto directo, igual que en cchConteoLeer.
+function cchConteoBloquea() {
+  var k, usd, ids, i, el, dir, hayDir, hayBil;
+  for (k = 0; k < 2; k++) {
+    usd = k === 1; ids = cchConteoIds(usd); dir = document.getElementById(usd ? "cch-du" : "cch-dp");
+    hayDir = cchConteoTexto(usd ? "cch-du" : "cch-dp") !== ""; hayBil = false;
+    for (i = 0; i < ids.length; i++) if (cchConteoTexto(ids[i]) !== "") hayBil = true;
+    for (i = 0; i < ids.length; i++) { el = document.getElementById(ids[i]); if (el) el.disabled = hayDir; }
+    if (dir) dir.disabled = !hayDir && hayBil;
+  }
+}
+// Lee las casillas del conteo. Devuelve { conteo, pesos, usd, hayP, hayU, lleno, mal, malDirecto }.
+// `conteo` solo lleva los apartados que se llenaron: { pesos: {directo: X} | {500: n, monedas: m}, usd: ... }.
 function cchConteoLeer() {
-  var r = { conteo: { pesos: {}, usd: {} }, pesos: 0, usd: 0, lleno: false, mal: false }, i, n, el;
+  var r = { conteo: {}, pesos: 0, usd: 0, hayP: false, hayU: false, lleno: false, mal: false, malDirecto: false }, i, n, el, bil, d;
+  // --- pesos
+  d = cchNumero("cch-dp"); bil = {};
   for (i = 0; i < CCH_DEN_P.length; i++) {
-    n = cchNumero("cch-p" + CCH_DEN_P[i]); el = document.getElementById("cch-tp" + CCH_DEN_P[i]);
+    n = d !== null ? null : cchNumero("cch-p" + CCH_DEN_P[i]); el = document.getElementById("cch-tp" + CCH_DEN_P[i]);
     if (n !== null && (isNaN(n) || n !== Math.floor(n))) { r.mal = true; if (el) el.textContent = "?"; continue; }
-    if (n !== null) { r.lleno = true; r.conteo.pesos[String(CCH_DEN_P[i])] = n; r.pesos += n * CCH_DEN_P[i]; }
+    if (n !== null) { r.hayP = true; bil[String(CCH_DEN_P[i])] = n; r.pesos += n * CCH_DEN_P[i]; }
     if (el) el.textContent = n ? cchP(n * CCH_DEN_P[i]) : "—";
   }
-  n = cchNumero("cch-pm"); el = document.getElementById("cch-tpm");
+  n = d !== null ? null : cchNumero("cch-pm"); el = document.getElementById("cch-tpm");
   if (n !== null && isNaN(n)) { r.mal = true; if (el) el.textContent = "?"; }
-  else { if (n !== null) { r.lleno = true; r.conteo.pesos.monedas = n; r.pesos += n; } if (el) el.textContent = n ? cchP(n) : "—"; }
+  else { if (n !== null) { r.hayP = true; bil.monedas = n; r.pesos += n; } if (el) el.textContent = n ? cchP(n) : "—"; }
+  if (d !== null) { if (isNaN(d)) r.malDirecto = true; else { r.hayP = true; r.pesos = d; bil = { directo: Math.round(d * 100) / 100 }; } }
+  if (r.hayP) r.conteo.pesos = bil;
+  // --- dolares
+  d = cchNumero("cch-du"); bil = {};
   for (i = 0; i < CCH_DEN_U.length; i++) {
-    n = cchNumero("cch-u" + CCH_DEN_U[i]); el = document.getElementById("cch-tu" + CCH_DEN_U[i]);
+    n = d !== null ? null : cchNumero("cch-u" + CCH_DEN_U[i]); el = document.getElementById("cch-tu" + CCH_DEN_U[i]);
     if (n !== null && (isNaN(n) || n !== Math.floor(n))) { r.mal = true; if (el) el.textContent = "?"; continue; }
-    if (n !== null) { r.lleno = true; r.conteo.usd[String(CCH_DEN_U[i])] = n; r.usd += n * CCH_DEN_U[i]; }
+    if (n !== null) { r.hayU = true; bil[String(CCH_DEN_U[i])] = n; r.usd += n * CCH_DEN_U[i]; }
     if (el) el.textContent = n ? "US$" + (n * CCH_DEN_U[i]) : "—";
   }
+  if (d !== null) { if (isNaN(d)) r.malDirecto = true; else { r.hayU = true; r.usd = Math.round(d * 100) / 100; bil = { directo: r.usd }; } }
+  if (r.hayU) r.conteo.usd = bil;
   r.pesos = Math.round(r.pesos * 100) / 100;
+  r.lleno = r.hayP || r.hayU;
   return r;
 }
 function cchConteoSuma() {
-  var c = (CCH.d && CCH.d.caja) || {}, r = cchConteoLeer(), dp = Math.round((r.pesos - num(c.pesos)) * 100) / 100, du = r.usd - num(c.usd), el = document.getElementById("cch-res"), igual = !dp && !du;
+  cchConteoBloquea();
+  var c = (CCH.d && CCH.d.caja) || {}, r = cchConteoLeer(), el = document.getElementById("cch-res"), debe = "Según los movimientos debe haber " + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".";
+  // un apartado que no se conto no tiene diferencia: se queda como esta
+  var dp = r.hayP ? Math.round((r.pesos - num(c.pesos)) * 100) / 100 : 0, du = r.hayU ? Math.round((r.usd - num(c.usd)) * 100) / 100 : 0, igual = !dp && !du;
   if (!el) return;
-  el.className = "aviso" + (r.mal ? " rojo" : igual ? " verde" : "");
-  el.innerHTML = r.mal ? "Hay una casilla que no es un número entero." :
-    "Contado: <b>" + cchP(r.pesos) + " y US$" + r.usd + "</b>. Según los movimientos debe haber " + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".<br>" +
+  if (r.mal || r.malDirecto) { el.className = "aviso rojo"; el.innerHTML = r.malDirecto ? "El monto directo no es un número." : "Hay una casilla que no es un número entero."; return; }
+  if (!r.lleno) { el.className = "aviso"; el.innerHTML = debe; return; }
+  el.className = "aviso" + (igual ? " verde" : "");
+  el.innerHTML = "Contado: <b>" + (r.hayP && r.hayU ? cchP(r.pesos) + " y US$" + r.usd : r.hayP ? cchP(r.pesos) : "US$" + r.usd) + "</b>" +
+    (r.hayP && r.hayU ? "" : r.hayP ? " en pesos; los dólares no se tocan" : " en dólares; los pesos no se tocan") + ". " + debe + "<br>" +
     (!num(c.movimientos) ? "Es el <b>conteo inicial</b>: con esto arranca la caja fuerte." :
      igual ? "<b>Coincide.</b>" : "<b>Diferencia:</b> " + (dp ? (dp > 0 ? "sobran " : "faltan ") + cchP(Math.abs(dp)) : "") + (dp && du ? " y " : "") + (du ? (du > 0 ? "sobran US$" : "faltan US$") + Math.abs(du) : "") + ". Al guardar queda anotada como ajuste.");
 }
 function cchConteoGuardar() {
   var r = cchConteoLeer();
+  if (r.malDirecto) { cchErr("El monto directo no es un número"); return; }
   if (r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
-  if (!r.lleno) { cchErr("Escribe cuántos billetes hay antes de guardar"); return; }
+  if (!r.lleno) { cchErr("Escribe cuánto hay, o cuántos billetes hay, antes de guardar"); return; }
   cchMandar("/caja-conteo", { conteo: r.conteo }, "Conteo guardado");
 }
 function cchDescuento() {
