@@ -3947,7 +3947,7 @@ var NOM_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado",
 var NOM_LETRA = ["L", "M", "X", "J", "V", "S", "D"];
 var NOM_ESTADOS = [["ok", "Asistió"], ["falta", "Falta"], ["jsg", "Justificada sin goce"], ["jcg", "Justificada con goce"], ["desc", "Descanso"], ["dt", "Descanso trabajado"], ["fest", "Festivo trabajado (paga triple)"], ["rev", "Revisar (sin decidir)"]];
 var NOM_CLASE = { ok: "ok", falta: "falta", desc: "desc", dt: "dt", fest: "fest", rev: "rev", jsg: "just", jcg: "just" };
-var NOM_SUBS = [["semana", "Semana"], ["recibos", "Recibos"], ["empleados", "Empleados"], ["parametros", "Parámetros"]];
+var NOM_SUBS = [["semana", "Semana"], ["recibos", "Recibos"], ["empleados", "Empleados"], ["parametros", "Parámetros"], ["finiquito", "Finiquito"]];
 
 function nomPesos(n) {
   n = Number(n || 0);
@@ -3978,6 +3978,7 @@ function vNomina(v, pinta) {
   v.sub = v.sub || "semana";
   if (!esFecha(v.lunes)) v.lunes = nomLunesDe(sumarDias(hoyLocal(), -7));   // abre en la ultima semana completa
   var lunes = v.lunes, sub = v.sub, token = TOKEN;
+  if (sub === "finiquito") { finVista(v, pinta, token); return; }   // 270: calculadora, no depende de la semana
   if (sub === "empleados" || sub === "parametros") {
     // Con la lista ya en pantalla no se pinta "cargando": se deja lo que hay y al
     // llegar la nueva se repone lo que se este tecleando (P2).
@@ -4046,7 +4047,7 @@ function nomTile(v, r, cls) { return '<div class="tile' + (cls ? " " + cls : "")
 function nomSemanaHTML(d) {
   var t = d.totales, ps = d.personas, i, p, c, s, nb = 0, nc = 0, na = 0, fb = "", fc = "", fa = "";
   // Los dos numeros que importan (260): cuanto cuesta la semana y cuanto efectivo hay que tener.
-  s = '<div class="card"><div class="nom-dos">' +
+  s = nomMixtaHTML(d) + '<div class="card"><div class="nom-dos">' +
     '<div class="tile nom-azul"><div class="r">TOTAL NÓMINA</div><div class="v">' + nomPesos(t.nomina) + '</div><div class="r">Todo lo que se paga esta semana, con los adelantos ya entregados y los descuentos ya restados</div></div>' +
     '<div class="tile nom-verde"><div class="r">EFECTIVO</div><div class="v">' + nomPesos(t.efe) + '</div><div class="r">Lo que hay que tener en efectivo el día de pago: sin transferencias y sin lo ya adelantado</div></div></div>' +
     '<div class="tiles" style="margin-top:10px">' + nomTile(nomPesos(t.total), "falta por pagar (ya sin adelantos)") + nomTile(nomPesos(t.transf), "por transferencia") + nomTile(nomPesos(t.adel), "adelantos ya entregados") +
@@ -4191,7 +4192,7 @@ function nomDetalleHTML(p) {
 
   s += '<div><h3 class="nom-h3">Cálculo</h3><div class="nom-calc">';
   if (p.tipo === "base") {
-    s += nomLn("Días pagados: (6 − " + c.no_pag + ") × 7/6" + (c.dt ? " + " + c.dt + " descanso trab." : "") + (c.fest ? " + 2 × " + c.fest + " festivo trab." : ""), Number(c.dias).toFixed(2)) + nomLn("Sueldo: " + Number(c.dias).toFixed(2) + " × " + nomPesos(c.sueldo_dia), nomPesos(c.sueldo)) +
+    s += nomLn("Días pagados: (6 − " + c.no_pag + ") × 7/6" + (c.dt ? " + " + c.dt + " descanso trab." : "") + (c.fest ? " + 2 × " + c.fest + " festivo trab." : ""), Number(c.dias).toFixed(2)) + nomLn(nomSueldoTxt(c), nomPesos(c.sueldo)) +
       nomLn("Horas extra: " + c.hext + " × " + nomPesos(c.v_hora), nomPesos(c.extra)) + nomLn("Comisiones y bonos", nomPesos(c.com)) + (c.ventas ? nomLn("Comisiones de venta", nomPesos(c.ventas)) : "") +
       (c.h_desc_monto ? nomLn("Horas descontadas", nomPesos(-c.h_desc_monto), 1) : "");
   } else {
@@ -4362,7 +4363,7 @@ function nomReciboHTML(p, d) {
   var c = p.c, r = function (a, b) { return '<div class="r"><span>' + a + "</span><span>" + b + "</span></div>"; };
   var s = '<div class="recibo"><h4>' + h(p.nombre) + '</h4><div class="sub">RUSH Car Wash · ' + h(p.puesto) + " · " + nomTipoTxt(p.tipo) + "<br>Semana del " + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + " · pago: " + h(fechaLarga(d.dia_de_pago)) + "</div>";
   if (p.tipo === "apoyo") s += r("Apoyo semanal", nomPesos(c.bruto));
-  else if (p.tipo === "base") s += r("Días pagados", Number(c.dias).toFixed(2)) + r("Sueldo", nomPesos(c.sueldo)) + (c.hext ? r("Horas extra (" + c.hext + ")", nomPesos(c.extra)) : "") + (c.com ? r("Comisiones y bonos", nomPesos(c.com)) : "") +
+  else if (p.tipo === "base") s += r("Días pagados", Number(c.dias).toFixed(2)) + r(c.tramos ? nomSueldoTxt(c) : "Sueldo", nomPesos(c.sueldo)) + (c.hext ? r("Horas extra (" + c.hext + ")", nomPesos(c.extra)) : "") + (c.com ? r("Comisiones y bonos", nomPesos(c.com)) : "") +
     (c.ventas ? r("Comisiones de venta", nomPesos(c.ventas)) : "") + (c.h_desc_monto ? r("Horas descontadas", nomPesos(-c.h_desc_monto)) : "");
   else s += r("Días trabajados", c.dias) + r("Express (" + c.exp + ")", nomPesos(c.exp * nomNum(d.parametros.tarifa_express))) + r("Completo (" + c.solo + ")", nomPesos(c.solo * nomNum(d.parametros.tarifa_completo))) +
     r("Completo en pareja (" + c.par + ")", nomPesos(c.par * nomNum(d.parametros.tarifa_completo) / 2)) + (c.bonos ? r("Bonos", nomPesos(c.bonos)) : "") + (c.compl ? r("Complemento salario mínimo", nomPesos(c.compl)) : "");
@@ -4412,7 +4413,7 @@ function nomEmpleadosHTML(l) {
     '<div class="muted chico-t" style="margin-top:6px">La lista llega de Jibble con el nombre completo cada vez que se lee una semana. Aquí se decide quién es <b>base</b> y quién <b>comisionista</b>, cómo cobra y si entra a la nómina.</div>' +
     '<div class="tabla-wrap" style="margin-top:10px"><table><thead><tr><th>Persona</th><th>Puesto</th><th>Tipo</th><th class="num">Llega hasta (semanal)</th><th>Forma de pago</th><th class="num">Ahorro</th><th class="num">Horas por reponer</th><th>En nómina</th></tr></thead><tbody>' +
     (f || '<tr><td colspan="8" class="muted">Todavía no hay nadie. Abre una semana y toca «Actualizar desde Jibble».</td></tr>') + "</tbody></table></div>" +
-    '<div class="nota">«Llega hasta»: sueldo semanal garantizado con semana completa; lo que pase de 7 días de salario mínimo (' + nomPesos(l.minimo_semanal) + ") es su monto fijo. «Transferencia»: se le deposita su sueldo, como máximo el tope (en Parámetros); el bono y las comisiones van siempre en efectivo, y los descuentos salen primero de lo que se transfiere. Los comisionistas y los apoyos fijos cobran siempre en efectivo. «Inicial»: el saldo de ahorro o de horas por reponer con el que la persona empieza la primera semana que todavía no está cerrada; al escribirlo sustituye lo que venía arrastrando. Los cambios aplican a las semanas en borrador; una semana cerrada no cambia.</div></div>";
+    '<div class="nota">«Llega hasta»: sueldo semanal garantizado con semana completa; lo que pase de 7 días de salario mínimo (' + nomPesos(l.minimo_semanal) + ") es su monto fijo; cuando el salario mínimo sube, el «llega hasta» sube lo mismo y el monto fijo se conserva (aquí se ve y se escribe con el salario de hoy). «Transferencia»: se le deposita su sueldo, como máximo el tope (en Parámetros); el bono y las comisiones van siempre en efectivo, y los descuentos salen primero de lo que se transfiere. Los comisionistas y los apoyos fijos cobran siempre en efectivo. «Inicial»: el saldo de ahorro o de horas por reponer con el que la persona empieza la primera semana que todavía no está cerrada; al escribirlo sustituye lo que venía arrastrando. Los cambios aplican a las semanas en borrador; una semana cerrada no cambia.</div></div>";
   return s;
 }
 function nomPer(id, campo, valor) {
@@ -4441,14 +4442,14 @@ function nomPerGuardar() {
   }, function (e) { if (e && e.message === "codigo") return; if ($("#np-prev")) $("#np-prev").innerHTML = errorHTML(e); if (ok) ok.disabled = false; });
 }
 function nomParametrosHTML(l) {
-  var s = '<div class="card" id="nom-lista-parametros"><h2 style="margin:0">Parámetros</h2><div class="muted chico-t" style="margin-top:6px">Aplican a las semanas en borrador. Una semana cerrada conserva los valores con los que se cerró. Cada cambio queda en la bitácora.</div><div class="form" style="max-width:560px;margin-top:10px">', i, p;
+  var s = '<div class="card" id="nom-lista-parametros"><h2 style="margin:0">Parámetros</h2><div class="muted chico-t" style="margin-top:6px">Aplican a las semanas en borrador. Una semana cerrada conserva los valores con los que se cerró. Cada cambio queda en la bitácora. El salario mínimo tiene vigencia por fecha (abajo): el de arriba es el vigente hoy.</div><div class="form" style="max-width:560px;margin-top:10px">', i, p;
   for (i = 0; i < l.parametros.length; i++) {
     p = l.parametros[i];
     s += '<div class="campo"><label for="npar-' + h(p.clave) + '">' + h(p.etiqueta) + "</label>" +
       (p.clave === "complemento" ? '<select id="npar-' + h(p.clave) + '" ' + on("change", "nomPar", p.clave) + ">" + opcion("0", "No (como se paga hoy)", String(Number(p.valor))) + opcion("1", "Sí: si comisión + bonos no llegan al mínimo, se paga la diferencia", String(Number(p.valor))) + "</select>"
         : '<input id="npar-' + h(p.clave) + '" type="number" min="0" step="0.01" value="' + h(p.valor) + '" ' + on("change", "nomPar", p.clave) + ">") + "</div>";
   }
-  return s + "</div></div>";
+  return s + "</div>" + nomSalariosHTML(l) + "</div>";
 }
 function nomPar(clave, valor) {
   if (valor === "" || isNaN(Number(valor))) { toast("Escribe un número"); render(); return; }
@@ -4456,6 +4457,205 @@ function nomPar(clave, valor) {
     if (!r.ok) toast(r.error || "No se pudo guardar"); else toast(r.sin_cambio ? "Sin cambio" : "Guardado: las semanas en borrador se recalculan");
     NOM.fresco = false; if (VISTA.n === "nomina") render();
   }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+}
+
+// ---- salario minimo por fecha y semana mixta (269) -------------------
+// El salario minimo tiene vigencia por fecha (nomina_salarios). La semana en
+// que cambia sale MIXTA: la base paga cada dia al salario de su fecha y manda
+// en `tramos` cuantos dias van a cada salario. Aqui solo se pinta.
+function nomFechaAnio(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); return m ? (+m[3]) + " " + MESES[+m[2] - 1] + " " + m[1] : String(iso); }
+function nomMixtaHTML(d) {
+  var ss = d.salarios || [], i, ini = 0, t = "";
+  if (!d.mixta || ss.length !== 7) return "";
+  for (i = 1; i <= 7; i++) {
+    if (i === 7 || Number(ss[i].monto) !== Number(ss[ini].monto)) {
+      t += (t ? " · " : "") + (i - 1 === ini ? NOM_DIAS[ini].toLowerCase() + " " + h(nomDiaMes(ss[ini].dia))
+        : "del " + NOM_DIAS[ini].toLowerCase() + " " + h(nomDiaMes(ss[ini].dia)) + " al " + NOM_DIAS[i - 1].toLowerCase() + " " + h(nomDiaMes(ss[i - 1].dia))) + ": <b>" + nomPesos(ss[ini].monto) + "</b>";
+      ini = i;
+    }
+  }
+  return '<div class="aviso azul" style="margin-bottom:12px"><b>Semana mixta:</b> el salario mínimo cambia a media semana. ' + t.charAt(0).toUpperCase() + t.substring(1) +
+    ". Cada día se paga al salario de su fecha (el séptimo día, al de la fecha del descanso); las horas extra, al promedio de la semana. El «llega hasta» y el tope de la transferencia suben en proporción.</div>";
+}
+function nomSueldoTxt(c) {
+  var i, t = "";
+  if (!c.tramos || !c.tramos.length) return "Sueldo: " + Number(c.dias).toFixed(2) + " × " + nomPesos(c.sueldo_dia);
+  for (i = 0; i < c.tramos.length; i++) t += (t ? " + " : "") + Number(c.tramos[i].dias).toFixed(2) + " × " + nomPesos(c.tramos[i].sm);
+  return "Sueldo: " + t;
+}
+function nomSalariosHTML(l) {
+  var ss = l.salarios || [], i, x, s;
+  s = '<h3 class="nom-h3" style="margin-top:22px">Salario mínimo por fecha</h3><div class="tabla-wrap" style="max-width:560px"><table><thead><tr><th>Aplica desde</th><th class="num">Salario diario</th><th></th><th></th></tr></thead><tbody>';
+  for (i = 0; i < ss.length; i++) {
+    x = ss[i];
+    s += "<tr><td>" + (i === 0 ? "Desde el inicio" : h(nomFechaAnio(x.desde))) + '</td><td class="num">' + nomPesos(x.monto) + "</td><td>" +
+      (x.vigente ? '<span class="chip verde">Vigente hoy</span>' : x.futuro ? '<span class="chip cian">Programado</span>' : '<span class="chip">Anterior</span>') + "</td><td>" +
+      (x.futuro ? '<button type="button" class="liso chico" ' + act("nomSalQuitar", x.desde, Number(x.monto)) + ">Quitar</button>" : "") + "</td></tr>";
+  }
+  if (!ss.length) s += '<tr><td colspan="4" class="muted">Sin salarios registrados</td></tr>';
+  s += '</tbody></table></div><div class="fila" style="margin-top:8px;align-items:flex-end"><div class="campo" style="margin:0"><label for="nsal-desde">Nuevo salario desde</label><input id="nsal-desde" type="date"></div>' +
+    '<div class="campo" style="margin:0"><label for="nsal-monto">Salario diario</label><input id="nsal-monto" type="number" min="1" step="0.01" style="width:130px"></div><button type="button" ' + act("nomSalProgramar") + ">Programar</button></div>" +
+    '<div class="nota" style="max-width:560px">La nómina paga cada día al salario de su fecha: la semana en que el salario cambia sale mixta. El «llega hasta» de cada persona y el tope de la transferencia <b>suben junto con el salario</b> (se conserva el monto fijo de cada quien). Para corregir el monto del salario vigente hoy, cámbialo arriba. Las semanas cerradas no cambian.</div>';
+  return s;
+}
+function nomSalProgramar() {
+  var d = $("#nsal-desde"), m = $("#nsal-monto"), desde = d ? d.value : "", monto = m ? Number(m.value) : 0;
+  if (!esFecha(desde)) { toast("Elige la fecha desde la que aplica"); return; }
+  if (!(monto > 0)) { toast("Escribe el salario diario"); return; }
+  accion("/nomina-salario", { desde: desde, monto: monto }).then(function (r) {
+    if (!r.ok) toast(r.error || "No se pudo guardar"); else toast(r.sin_cambio ? "Sin cambio" : "Programado: " + nomPesos(monto) + " desde el " + nomFechaAnio(desde));
+    NOM.fresco = false; if (VISTA.n === "nomina") render();
+  }, function (e) { if (e && e.message === "codigo") return; toast("No se guardó: " + (e && e.message ? e.message : "sin conexión")); });
+}
+function nomSalQuitar(desde, monto) {
+  abrirSimple("¿Quitar el salario programado?", "El salario mínimo de <b>" + nomPesos(monto) + "</b> programado desde el <b>" + h(nomFechaAnio(desde)) + "</b> deja de aplicar: esas semanas se calculan con el salario anterior. Queda en la bitácora.",
+    "/nomina-salario", { desde: desde, quitar: true }, "Sí, quitar");
+}
+
+// ---- finiquito por renuncia (270) -------------------------------------
+// Calculadora: NO guarda nada ni toca la nomina. La regla vive en la base
+// (finiquito_calculo): aqui se capturan los datos y se pinta lo que contesta.
+// La carta de renuncia sale de finiquito_carta (a quien va dirigida vive en
+// la base) y lleva la fecha de salida del calculo que esta en pantalla.
+var FIN = { ini: null, f: null, r: null, err: "", seq: 0 };
+function finNuevo() { return { persona: "", ingreso: "", salida: FIN.ini && FIN.ini.hoy ? FIN.ini.hoy : "", salario: "", vac: "no", vacDias: "", debe: "no", dias: "", aguinaldo: "no" }; }
+function finPersona() {
+  var ps = FIN.ini && FIN.ini.personas ? FIN.ini.personas : [], i;
+  if (!FIN.f) return null;
+  for (i = 0; i < ps.length; i++) if (String(ps[i].id) === String(FIN.f.persona)) return ps[i];
+  return null;
+}
+function finD(n) { return Number(n || 0).toFixed(2); }
+function finVista(v, pinta, token) {
+  var t;
+  if (FIN.ini) {
+    if (!FIN.f) FIN.f = finNuevo();
+    t = nomTecleando(); pinta(nomSubs(v) + finHTML()); nomReponer(t, false);
+    return;
+  }
+  pinta(nomSubs(v) + cargando());
+  pedirJSON("/finiquito").then(function (d) {
+    if (token !== TOKEN) return;
+    if (!d || !d.personas) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la lista de empleados.")); return; }
+    FIN.ini = d;
+    if (!FIN.f) FIN.f = finNuevo();
+    pinta(nomSubs(v) + finHTML());
+  }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
+}
+function finSiNo(id, etiqueta, campo, valor, nota) {
+  return '<div class="campo"><label for="' + id + '">' + etiqueta + '</label><select id="' + id + '" ' + on("change", "finCampo", campo) + ">" + opcion("no", "No", valor) + opcion("si", "Sí", valor) + "</select>" + (nota ? '<div class="nota">' + nota + "</div>" : "") + "</div>";
+}
+function finHTML() {
+  var f = FIN.f, r = FIN.r, ini = FIN.ini, ps = ini.personas, i, ops = opcion("", "— Elige al empleado —", String(f.persona)), sp = r ? r.salario_pendiente : null, s, min, notaDias;
+  for (i = 0; i < ps.length; i++) ops += opcion(String(ps[i].id), ps[i].nombre + (ps[i].puesto ? " · " + ps[i].puesto : "") + (ps[i].en_nomina ? "" : " (fuera de la nómina)"), String(f.persona));
+  min = r ? r.salario_minimo : ini.salario_minimo;
+  s = '<div class="card" id="fin-vista"><div class="fila entre" style="flex-wrap:nowrap;align-items:flex-start"><div><h2 style="margin:0">Finiquito por renuncia</h2><div class="muted chico-t" style="margin-top:4px">Calculadora: no guarda nada ni toca la nómina. Aguinaldo proporcional, vacaciones proporcionales, prima vacacional y salario pendiente; sin prima de antigüedad.</div></div>' +
+    '<button type="button" ' + act("finLimpiar") + ">Limpiar</button></div>" +
+    '<div class="grid2" style="margin-top:14px"><div><h3 class="nom-h3" style="margin-top:0">Datos</h3><div class="form nom-form" style="align-items:start">' +
+    '<div class="campo" style="grid-column:1/-1"><label for="fin-persona">Empleado</label><select id="fin-persona" ' + on("change", "finCampo", "persona") + ">" + ops + "</select></div>" +
+    '<div class="campo"><label for="fin-ingreso">Fecha de ingreso</label><input id="fin-ingreso" type="date" value="' + h(f.ingreso) + '" ' + on("change", "finCampo", "ingreso") + "></div>" +
+    '<div class="campo"><label for="fin-salida">Fecha de salida</label><input id="fin-salida" type="date" value="' + h(f.salida) + '" ' + on("change", "finCampo", "salida") + '><div class="nota">Es la fecha que lleva la carta de renuncia.</div></div>' +
+    '<div class="campo" style="grid-column:1/-1"><label for="fin-salario">Salario diario</label><input id="fin-salario" type="number" min="1" step="0.01" value="' + h(f.salario !== "" ? f.salario : min) + '" ' + on("change", "finCampo", "salario") + '><div class="nota">' +
+      (f.salario !== "" && Number(f.salario) !== Number(min)
+        ? "Escrito a mano. El salario mínimo de la frontera norte en la fecha de salida es " + nomPesos(min) + '. <button type="button" class="enlace" ' + act("finCampo", "salario", "") + ">Volver al mínimo</button>"
+        : "Prellenado con el salario mínimo de la frontera norte vigente en la fecha de salida (" + nomPesos(min) + ").") + "</div></div>" +
+    finSiNo("fin-vac", "¿Ha tomado vacaciones pagadas?", "vac", f.vac, "De su año de servicio en curso.") +
+    (f.vac === "si" ? '<div class="campo"><label for="fin-vacdias">¿Cuántos días se le dieron?</label><input id="fin-vacdias" type="number" min="0" step="0.5" value="' + h(f.vacDias) + '" ' + on("change", "finCampo", "vacDias") + '><div class="nota">Se restan de sus vacaciones proporcionales.</div></div>' : "<div></div>") +
+    finSiNo("fin-debe", "¿Se le debe salario?", "debe", f.debe, "La semana va de lunes a domingo y se paga el martes siguiente.");
+  if (f.debe === "si") {
+    notaDias = sp ? "Sugerido: " + sp.dias_sugeridos + " día(s) trabajado(s), del lunes " + h(nomDiaMes(sp.semana_desde)) + " a la fecha de salida" +
+        (sp.incluye_semana_anterior ? ", más la semana anterior completa (del " + h(nomDiaMes(sp.anterior_desde)) + " al " + h(nomDiaMes(sp.anterior_hasta)) + ": 6 días), que se paga el martes " + h(nomDiaMes(sp.anterior_se_paga)) + ". Si esa semana ya se le pagó, réstale 6" : "") +
+        ". Se pagan con el séptimo día proporcional (× 7/6). Cámbialo si faltó o descansó." +
+        (f.dias !== "" && Number(f.dias) !== Number(sp.dias_sugeridos) ? ' <button type="button" class="enlace" ' + act("finCampo", "dias", "") + ">Volver a lo sugerido</button>" : "")
+      : "Días trabajados (lunes a sábado) que no se le han pagado. Con las fechas puestas se sugiere solo.";
+    s += '<div class="campo"><label for="fin-dias">Días trabajados que se le deben</label><input id="fin-dias" type="number" min="0" step="0.5" value="' + h(f.dias !== "" ? f.dias : (sp ? sp.dias_sugeridos : "")) + '" ' + on("change", "finCampo", "dias") + '><div class="nota">' + notaDias + "</div></div>";
+  } else s += "<div></div>";
+  s += finSiNo("fin-aguinaldo", "¿Ya se le pagó el aguinaldo de este año?", "aguinaldo", f.aguinaldo, "Si ya lo recibió completo, el aguinaldo proporcional va en cero.") +
+    '</div></div><div><h3 class="nom-h3" style="margin-top:0">Cálculo</h3>' + finResHTML() + "</div></div></div>";
+  return s;
+}
+function finResHTML() {
+  var r = FIN.r, p = finPersona(), s, i, ag, va, sp, hay;
+  if (FIN.err) return '<div class="aviso rojo">' + h(FIN.err) + "</div>";
+  if (!r) return '<div class="vacio">Escribe la fecha de ingreso y la de salida para ver el cálculo.</div>';
+  ag = r.aguinaldo; va = r.vacaciones; sp = r.salario_pendiente;
+  s = '<div class="nom-calc">' + nomLn("Antigüedad", h(r.antiguedad.texto)) + nomLn("Salario diario", nomPesos(r.salario)) +
+    nomLn("Aguinaldo proporcional: " + (ag.pagado ? "ya pagado" : ag.dias_trabajados + " días del año ÷ 365 × 15 = " + finD(ag.dias) + " días"), nomPesos(ag.monto)) +
+    nomLn("Vacaciones del año " + va.anio_de_servicio + " de servicio (" + va.dias_del_anio + " días): " + va.dias_trabajados + " días ÷ 365 × " + va.dias_del_anio + " = " + finD(va.proporcionales) +
+      (Number(va.tomadas) ? " − " + va.tomadas + " ya tomados = " + finD(va.dias) : "") + " días", nomPesos(va.monto)) +
+    nomLn("Prima vacacional (" + r.prima_vacacional.pct + "%)", nomPesos(r.prima_vacacional.monto)) +
+    (sp.debe ? nomLn("Salario pendiente: " + sp.dias + " días × 7/6 = " + finD(sp.dias_pagados) + " días", nomPesos(sp.monto)) : "") +
+    '<div class="nom-ln tot"><span>Total del finiquito</span><span>' + nomPesos(r.total) + "</span></div></div>";
+  for (i = 0; r.avisos && i < r.avisos.length; i++) s += '<div class="aviso ambar" style="margin-top:8px">' + h(r.avisos[i]) + "</div>";
+  hay = !!p && FIN.ini.carta_lista !== false;
+  s += '<div class="fila" style="margin-top:14px"><button type="button" class="primario" id="fin-carta" ' + act("finCarta") + (hay ? "" : " disabled") + ">Generar Carta de Renuncia</button></div>" +
+    '<div class="nota">' + (FIN.ini.carta_lista === false ? "Falta configurar a quién va dirigida la carta (razón social y representante)."
+      : p ? "A nombre de <b>" + h(p.nombre) + "</b>, con fecha <b>" + h(r.salida_en_letras) + "</b> (la fecha de salida de este cálculo). Se abre lista para imprimir o para guardarla como PDF."
+      : "Elige al empleado para generar la carta.") + "</div>";
+  return s;
+}
+function finCuerpo() {
+  var f = FIN.f;
+  return { ingreso: f.ingreso, salida: f.salida, salario: f.salario === "" ? null : Number(f.salario),
+    vac_tomadas: f.vac === "si" && f.vacDias !== "" ? Number(f.vacDias) : 0,
+    debe_salario: f.debe === "si", dias_salario: f.debe === "si" && f.dias !== "" ? Number(f.dias) : null, aguinaldo_pagado: f.aguinaldo === "si" };
+}
+function finCampo(campo, valor) {
+  var f = FIN.f;
+  if (!f) return;
+  valor = valor === undefined || valor === null ? "" : String(valor);
+  if ((campo === "salario" || campo === "vacDias" || campo === "dias") && valor !== "" && (isNaN(Number(valor)) || Number(valor) < 0)) { toast("Escribe un número"); render(); return; }
+  f[campo] = valor;
+  if (campo === "salida") f.dias = "";          // los dias sugeridos dependen de la fecha de salida
+  if (campo === "persona") { render(); return; }   // el empleado no cambia el calculo: solo la carta
+  finCalcular();
+}
+function finCalcular() {
+  var f = FIN.f, mi = ++FIN.seq;
+  function pinta() { if (VISTA.n === "nomina" && VISTA.sub === "finiquito") render(); }
+  if (!esFecha(f.ingreso) || !esFecha(f.salida)) { FIN.r = null; FIN.err = ""; pinta(); return; }
+  accion("/finiquito-calculo", finCuerpo()).then(function (r) {
+    if (mi !== FIN.seq) return;                   // ya viene otra respuesta mas nueva
+    if (!r || !r.ok) { FIN.r = null; FIN.err = (r && r.error) || "No se pudo calcular"; }
+    else { FIN.r = r; FIN.err = ""; }
+    pinta();
+  }, function (e) {
+    if (e && e.message === "codigo") return;
+    if (mi !== FIN.seq) return;
+    FIN.r = null; FIN.err = "No se pudo calcular: " + (e && e.message ? e.message : "sin conexión");
+    pinta();
+  });
+}
+function finLimpiar() { FIN.seq++; FIN.f = finNuevo(); FIN.r = null; FIN.err = ""; render(); }
+// El texto es el del formato de la empresa, tal cual; solo cambian la fecha y el nombre.
+var FIN_CARTA_TEXTO = [
+  "Por la presente, le manifiesto que, con esta fecha, y por así convenir a mis intereses, termino voluntariamente la relación laboral que me unía con esta empresa.",
+  "Expresamente les manifiesto que durante mi trabajo siempre se me otorgaron y pagaron íntegramente todas las prestaciones que me correspondieron, por lo que a la fecha no se me adeuda en lo absoluto ninguna cantidad.",
+  "Expreso que no tengo ninguna prestación que reclamarles por ningún concepto, porque siempre recibí los pagos correspondientes de mis salarios devengados, tiempo extraordinario cuando lo laboré, vacaciones, prima vacacional, aguinaldo, séptimos días y días festivos que tuve derecho conforme a Ley, no sufriendo con motivo ni en el desempeño de mi trabajo ninguna clase de accidente, ni riesgo profesional, encontrándome a la fecha física y emocionalmente sano.",
+  "Por lo anterior, les agradezco las atenciones que me brindaron durante el tiempo en el desempeñe mis labores en esta empresa."
+];
+var FIN_CSS_CARTA = "@page{size:letter;margin:25mm}body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000;margin:28px}h1{text-align:center;font-size:14pt;margin:0 0 30px}" +
+  ".der{text-align:right;margin:0 0 30px}.dest{font-weight:700;margin:0 0 26px}.j{text-align:justify;text-indent:2.5em;margin:0 0 12px}.at{text-align:center;font-weight:700;margin:46px 0 60px}.firma{text-align:center;margin:0}" +
+  ".huellas{display:flex;justify-content:space-around;margin-top:44px}.huella{width:32mm;height:38mm;border:1px solid #000;display:flex;align-items:flex-end;justify-content:center;text-align:center;font-size:8pt;line-height:1.2;padding-bottom:3px;box-sizing:border-box}@media print{body{margin:0}}";
+function finCartaHTML(c) {
+  var s = '<h1>CARTA RENUNCIA</h1><p class="der">' + h(c.lugar_y_fecha) + '</p><p class="dest">' + h(c.patron) + ".<br>" + h(c.representante) + ".<br>PRESENTE.-</p>", i;
+  for (i = 0; i < FIN_CARTA_TEXTO.length; i++) s += '<p class="j">' + FIN_CARTA_TEXTO[i] + "</p>";
+  return s + '<p class="at">ATENTAMENTE</p><p class="firma">_______________________________<br>Firma<br><b>' + h(c.empleado) + '</b></p><div class="huellas"><div class="huella">HUELLA<br>DACTILAR</div><div class="huella">HUELLA<br>DACTILAR</div></div>';
+}
+function finCarta() {
+  var p = finPersona(), r = FIN.r, w;
+  if (!r || !r.ok) { toast("Primero completa el cálculo"); return; }
+  if (!p) { toast("Elige al empleado"); return; }
+  // La ventana se abre YA, dentro del toque: si se abriera al llegar la respuesta, el navegador la bloquearia.
+  w = window.open("", "_blank");
+  if (!w) { toast("El navegador bloqueó la ventana de la carta: permite las ventanas emergentes de esta página"); return; }
+  function cierra() { try { w.close(); } catch (e) {} }
+  accion("/finiquito-carta", { persona: Number(p.id), fecha: r.salida }).then(function (c) {
+    if (!c || !c.ok) { cierra(); toast((c && c.error) || "No se pudo generar la carta"); return; }
+    w.document.write("<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Carta de renuncia · " + h(c.empleado) + " · " + h(c.fecha) + "</title><style>" + FIN_CSS_CARTA + "</style></head><body>" + finCartaHTML(c) + "</body></html>");
+    w.document.close(); w.focus();
+    setTimeout(function () { try { w.print(); } catch (e) {} }, 300);
+  }, function (e) { cierra(); if (e && e.message === "codigo") return; toast("No se pudo generar la carta: " + (e && e.message ? e.message : "sin conexión")); });
 }
 // FIN NOMINA (el arnes pruebas/panel-nomina.sh corta aqui)
 
@@ -4922,6 +5122,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   nomSub: nomSub, nomSemana: nomSemana, nomAbrir: nomAbrir, nomCerrarModal: nomCerrarModal, nomCampo: nomCampo, nomDia: nomDia, nomDiaRestaurar: nomDiaRestaurar,
   nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir, nomListaHoy: nomListaHoy,
   nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar,
+  nomSalProgramar: nomSalProgramar, nomSalQuitar: nomSalQuitar, finCampo: finCampo, finCarta: finCarta, finLimpiar: finLimpiar,   // 269 y 270
   // Caja chica (262)
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
   cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
