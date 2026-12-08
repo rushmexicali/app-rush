@@ -4589,7 +4589,7 @@ function finResHTML() {
   for (i = 0; r.avisos && i < r.avisos.length; i++) s += '<div class="aviso ambar" style="margin-top:8px">' + h(r.avisos[i]) + "</div>";
   hay = !!p && FIN.ini.carta_lista !== false;
   s += '<div class="fila" style="margin-top:14px"><button type="button" class="primario" id="fin-carta" ' + act("finCarta") + (hay ? "" : " disabled") + ">Generar Carta de Renuncia</button></div>" +
-    '<div class="nota">' + (FIN.ini.carta_lista === false ? "Falta configurar a quién va dirigida la carta (razón social y representante)."
+    '<div class="nota">' + (FIN.ini.carta_lista === false ? "Falta configurar a quién va dirigida la carta."
       : p ? "A nombre de <b>" + h(p.nombre) + "</b>, con fecha <b>" + h(r.salida_en_letras) + "</b> (la fecha de salida de este cálculo). Se abre lista para imprimir o para guardarla como PDF."
       : "Elige al empleado para generar la carta.") + "</div>";
   return s;
@@ -4627,18 +4627,20 @@ function finCalcular() {
   });
 }
 function finLimpiar() { FIN.seq++; FIN.f = finNuevo(); FIN.r = null; FIN.err = ""; render(); }
-// El texto es el del formato de la empresa, tal cual; solo cambian la fecha y el nombre.
+// El texto es el del formato de la empresa; solo cambian la fecha y el nombre. (El formato decia
+// "en el desempeñe": el dueño pidio corregirlo, 7/dic/2026.)
 var FIN_CARTA_TEXTO = [
   "Por la presente, le manifiesto que, con esta fecha, y por así convenir a mis intereses, termino voluntariamente la relación laboral que me unía con esta empresa.",
   "Expresamente les manifiesto que durante mi trabajo siempre se me otorgaron y pagaron íntegramente todas las prestaciones que me correspondieron, por lo que a la fecha no se me adeuda en lo absoluto ninguna cantidad.",
   "Expreso que no tengo ninguna prestación que reclamarles por ningún concepto, porque siempre recibí los pagos correspondientes de mis salarios devengados, tiempo extraordinario cuando lo laboré, vacaciones, prima vacacional, aguinaldo, séptimos días y días festivos que tuve derecho conforme a Ley, no sufriendo con motivo ni en el desempeño de mi trabajo ninguna clase de accidente, ni riesgo profesional, encontrándome a la fecha física y emocionalmente sano.",
-  "Por lo anterior, les agradezco las atenciones que me brindaron durante el tiempo en el desempeñe mis labores en esta empresa."
+  "Por lo anterior, les agradezco las atenciones que me brindaron durante el tiempo en que desempeñé mis labores en esta empresa."
 ];
 var FIN_CSS_CARTA = "@page{size:letter;margin:25mm}body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000;margin:28px}h1{text-align:center;font-size:14pt;margin:0 0 30px}" +
   ".der{text-align:right;margin:0 0 30px}.dest{font-weight:700;margin:0 0 26px}.j{text-align:justify;text-indent:2.5em;margin:0 0 12px}.at{text-align:center;font-weight:700;margin:46px 0 60px}.firma{text-align:center;margin:0}" +
   ".huellas{display:flex;justify-content:space-around;margin-top:44px}.huella{width:32mm;height:38mm;border:1px solid #000;display:flex;align-items:flex-end;justify-content:center;text-align:center;font-size:8pt;line-height:1.2;padding-bottom:3px;box-sizing:border-box}@media print{body{margin:0}}";
 function finCartaHTML(c) {
-  var s = '<h1>CARTA RENUNCIA</h1><p class="der">' + h(c.lugar_y_fecha) + '</p><p class="dest">' + h(c.patron) + ".<br>" + h(c.representante) + ".<br>PRESENTE.-</p>", i;
+  // 271: el destinatario es un renglon (el patron es una persona fisica); el segundo renglon solo sale si la base lo trae.
+  var s = '<h1>CARTA RENUNCIA</h1><p class="der">' + h(c.lugar_y_fecha) + '</p><p class="dest">' + h(c.patron) + ".<br>" + (c.representante ? h(c.representante) + ".<br>" : "") + "PRESENTE.-</p>", i;
   for (i = 0; i < FIN_CARTA_TEXTO.length; i++) s += '<p class="j">' + FIN_CARTA_TEXTO[i] + "</p>";
   return s + '<p class="at">ATENTAMENTE</p><p class="firma">_______________________________<br>Firma<br><b>' + h(c.empleado) + '</b></p><div class="huellas"><div class="huella">HUELLA<br>DACTILAR</div><div class="huella">HUELLA<br>DACTILAR</div></div>';
 }
