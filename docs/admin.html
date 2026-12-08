@@ -4182,16 +4182,16 @@ function nomDetalleHTML(p) {
     }
     s += '</tbody></table></div><div class="nota">«Revisar» = Jibble trae una checada rara (sin salida, muy pocas horas, o la salida la puso sola Jibble a las 20:45). Mientras no se decida, el día no se paga. «Festivo trabajado» se paga triple: el día normal más dos salarios (un festivo que NO se trabajó se deja como «Asistió» o «Justificada con goce»).</div>';
   } else {
-    s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Entrada</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Salida</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
+    s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Entrada</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Salida</th><th class="num" title="Las horas que registró Jibble: sólo informan, no cambian el pago">Horas</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
     for (i = 0; i < p.reg.length; i++) {
       x = p.reg[i];
-      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + '</span></td><td>' + (x.ent || "—") + "</td><td>" + (x.sal || (x.ent ? '<span style="color:var(--ambar)">sin salida</span>' : "—")) + '</td><td><select id="nr-p' + i + '" ' + on("change", "nomReg", p.id, x.dia, "pres") + nomDis() + ">" + opcion("true", "Sí", x.pres ? "true" : "false") + opcion("false", "No", x.pres ? "true" : "false") + "</select></td>" +
+      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + '</span></td><td>' + (x.ent || "—") + "</td><td>" + (x.sal || (x.ent ? '<span style="color:var(--ambar)">sin salida</span>' : "—")) + '</td><td class="num">' + (x.h ? h(x.h) : "—") + '</td><td><select id="nr-p' + i + '" ' + on("change", "nomReg", p.id, x.dia, "pres") + nomDis() + ">" + opcion("true", "Sí", x.pres ? "true" : "false") + opcion("false", "No", x.pres ? "true" : "false") + "</select></td>" +
         '<td class="num"><input id="nr-e' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.exp + '" ' + on("change", "nomReg", p.id, x.dia, "exp") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num"><input id="nr-s' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.solo + '" ' + on("change", "nomReg", p.id, x.dia, "solo") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num"><input id="nr-r' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.par + '" ' + on("change", "nomReg", p.id, x.dia, "par") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num">' + (x.pres ? nomPesos(x.importe) : "—") + "</td></tr>";
     }
-    s += '</tbody><tfoot><tr><td><b>Semana</b></td><td></td><td></td><td>' + c.dias + ' días</td><td class="num">' + c.exp + '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num"><b>' + nomPesos(c.comision) + '</b></td></tr></tfoot></table></div><div class="nota">Un día cuenta como trabajado si se presentó, aunque haya hecho 0 vehículos. El completo en pareja se anota a cada uno y paga la mitad. Entrada y salida son la checada de Jibble: sólo informan, no cambian el pago.</div>';
+    s += '</tbody><tfoot><tr><td><b>Semana</b></td><td></td><td></td><td></td><td>' + c.dias + ' días</td><td class="num">' + c.exp + '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num"><b>' + nomPesos(c.comision) + '</b></td></tr></tfoot></table></div><div class="nota">Un día cuenta como trabajado si se presentó, aunque haya hecho 0 vehículos. El completo en pareja se anota a cada uno y paga la mitad. Entrada, salida y horas son la checada de Jibble: sólo informan, no cambian el pago.</div>';
   }
 
   s += '<div class="grid2" style="margin-top:12px"><div>';
@@ -4210,9 +4210,10 @@ function nomDetalleHTML(p) {
       nomSiNo(p, "Puntualidad (" + nomPesos(nomParam("bono_puntualidad")) + ")", "punt", cap.punt) + nomSiNo(p, "Asistencia (" + nomPesos(nomParam("bono_asistencia")) + ")", "asis", cap.asis) + "</div>";
   }
   s += nomAdelantosHTML(p) + '<h3 class="nom-h3">Deducciones</h3><div class="form nom-form">' +
-    '<div class="campo"><label>Adelantos de la semana</label><input type="text" disabled value="' + nomPesos(c.adel) + '"><div class="nota">' + (c.sobre_tope ? '<span style="color:var(--ambar)">Pasa del tope de ' + nomPesos(nomParam("tope_adelanto")) + "</span>" : "Tope semanal " + nomPesos(nomParam("tope_adelanto"))) + "</div></div>" +
+    '<div class="campo"><label>Adelantos de la semana</label><input type="text" disabled value="' + nomPesos(c.adel) + '"><div class="nota">' + (c.sobre_tope ? '<span style="color:var(--ambar)">Pasa del tope de ' + nomPesos(nomParam("tope_adelanto")) + "</span>" : "Tope semanal " + nomPesos(nomParam("tope_adelanto"))) +
+      // (278) el descuento ya no se captura: siempre es el porcentaje; otro descuento va en "Otros descuentos"
+      (p.tipo !== "apoyo" && c.adel ? " · se descuenta el " + nomParam("desc_pct") + "% (" + nomPesos(c.desc) + ")" : "") + "</div></div>" +
     (c.sobre_tope ? nomSiNo(p, "¿Caso especial autorizado?", "especial", cap.especial, "Sólo quita el aviso; el descuento no cambia") : "") +
-    nomCampoHTML(p, "Descuento sobre adelantos", "desc_fijo", cap.desc_fijo === null || cap.desc_fijo === undefined ? "" : cap.desc_fijo, "Vacío = " + nomParam("desc_pct") + "% automático (" + nomPesos(Math.round(c.adel * nomParam("desc_pct")) / 100) + "). Escribe un monto sólo si esta semana es distinto.", "0.01") +
     nomCampoHTML(p, "Otros descuentos", "otros", cap.otros, "Abono a préstamo, daños, etc.", "0.01") + "</div>" +
     '<h3 class="nom-h3">Ahorro</h3><div class="form nom-form">' + nomCampoHTML(p, "Ahorro de esta semana", "ahorro", cap.ahorro, "Saldo con el que llega: " + nomPesos(c.ahorro_previo), "0.01") +
     nomSiNo(p, "¿Cobra su ahorro esta semana?", "retira", cap.retira, c.ahorro_previo ? "Se le pagan " + nomPesos(c.ahorro_previo) + " + " + nomParam("ahorro_pct") + "%" : "No tiene saldo") + "</div></div>";
@@ -4228,7 +4229,7 @@ function nomDetalleHTML(p) {
       nomLn("Completo en pareja: " + c.par + " × " + nomPesos(nomParam("tarifa_completo") / 2), nomPesos(c.par * nomParam("tarifa_completo") / 2)) + nomLn("Bonos", nomPesos(c.bonos)) +
       (c.compl ? nomLn("Complemento a salario mínimo", nomPesos(c.compl)) : "");
   }
-  s += (c.retiro ? nomLn("Retiro de ahorro (+" + nomParam("ahorro_pct") + "%)", nomPesos(c.retiro)) : "") + nomLn("Adelantos", nomPesos(-c.adel), 1) + nomLn("Descuento" + (c.desc_a_mano ? " (a mano)" : " " + nomParam("desc_pct") + "%"), nomPesos(-c.desc), 1) +
+  s += (c.retiro ? nomLn("Retiro de ahorro (+" + nomParam("ahorro_pct") + "%)", nomPesos(c.retiro)) : "") + nomLn("Adelantos", nomPesos(-c.adel), 1) + nomLn("Descuento " + nomParam("desc_pct") + "% sobre adelantos", nomPesos(-c.desc), 1) +
     nomLn("Otros descuentos", nomPesos(-c.otros), 1) + nomLn("Ahorro", nomPesos(-c.ahorro), 1) + '<div class="nom-ln tot"><span>Total a pagar</span><span>' + nomPesos(c.total) + "</span></div></div>";
   if (p.pago === "transf") s += '<div class="nom-calc" style="margin-top:8px">' + nomLn("Por transferencia" + (p.banco ? " · " + h(p.banco) : ""), nomPesos(c.transf)) + nomLn("En efectivo, como bono", nomPesos(c.efe)) + '</div><div class="nota">Por transferencia va el sueldo; el bono, las comisiones y las comisiones de venta se entregan en efectivo. Los descuentos salen primero de la transferencia, que nunca pasa de ' + nomPesos(nomParam("tope_transferencia")) + ".</div>";
   else s += '<div class="nota">Pago en efectivo.</div>';
