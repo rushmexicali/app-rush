@@ -2697,9 +2697,22 @@ function perfilHTML(v, w) {
 }
 // Cada renglon es un carro que esta persona seco. Los dos casos que el
 // reporte excluye de sus promedios se dicen como lo que son, no se esconden.
+// (275) Con quien seco ese carro: las OTRAS personas con asignacion vigente (lo decide la base).
+// Lista vacia = "Solo". Cada nombre abre el perfil de esa persona en el mismo rango de dias.
+// Si la respuesta no trae la lista (no deberia), una raya: no se afirma "Solo" sin saberlo.
+function companeroHTML(lista) {
+  if (!lista) return '<span class="tenue">—</span>';
+  if (!lista.length) return '<span class="tenue">Solo</span>';
+  var out = [], i, c, v = VISTA || {};
+  for (i = 0; i < lista.length; i++) {
+    c = lista[i];
+    out.push(c.id ? "<a " + act("ir", { n: "trabajador", id: c.id, desde: v.desde, hasta: v.hasta, preset: v.preset }) + ">" + h(facNombre(c.nombre || "")) + "</a>" : h(facNombre(c.nombre || "")));
+  }
+  return out.join(", ");
+}
 function secadosHTML(lista) {
   if (!lista.length) return '<div class="vacio">Sin lavados registrados.</div>';
-  var html = '<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Placa</th><th>Carro</th><th>Inicio</th><th>Fin</th><th class="num">Minutos</th><th>Rechazos</th></tr></thead><tbody>', i;
+  var html = '<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Placa</th><th>Carro</th><th title="Con quién lo secó, según lo que asignó el supervisor">Compañero</th><th>Inicio</th><th>Fin</th><th class="num">Minutos</th><th>Rechazos</th></tr></thead><tbody>', i;
   for (i = 0; i < lista.length; i++) {
     var x = lista[i], m;
     if (x.secado_seg == null) m = x.entregado ? "—" : '<span class="tenue">en curso</span>';
@@ -2707,7 +2720,7 @@ function secadosHTML(lista) {
     else if (x.secado_corto) m = '<span class="tenue" title="Menos de 3 minutos es imposible de secar: es un carro olvidado y registrado tarde, no trabajo.">' + Math.round(x.secado_seg / 60) + " · olvido</span>";
     else m = Math.round(x.secado_seg / 60);
     var carro = descCarro({ marca: x.marca, submarca: x.submarca, tipo_unidad: x.tipo, color: x.color });
-    html += "<tr><td>" + fmtFecha(x.fecha, false) + "</td><td>" + enlacePlaca(x.placa) + "</td><td>" + (carro ? h(carro) : "—") + "</td><td>" + horaTxt(x.secado_inicio) + "</td><td>" + horaTxt(x.secado_fin) + '</td><td class="num">' + m + "</td><td>" +
+    html += "<tr><td>" + fmtFecha(x.fecha, false) + "</td><td>" + enlacePlaca(x.placa) + "</td><td>" + (carro ? h(carro) : "—") + "</td><td>" + companeroHTML(x.companeros) + "</td><td>" + horaTxt(x.secado_inicio) + "</td><td>" + horaTxt(x.secado_fin) + '</td><td class="num">' + m + "</td><td>" +
       (x.rechazos && x.rechazos.length ? '<span style="color:var(--rojo)">' + h(x.rechazos.join(", ")) + "</span>" : '<span class="tenue">—</span>') + "</td></tr>";
   }
   return html + "</tbody></table></div>";
@@ -4160,16 +4173,16 @@ function nomDetalleHTML(p) {
     }
     s += '</tbody></table></div><div class="nota">«Revisar» = Jibble trae una checada rara (sin salida, muy pocas horas, o la salida la puso sola Jibble a las 20:45). Mientras no se decida, el día no se paga. «Festivo trabajado» se paga triple: el día normal más dos salarios (un festivo que NO se trabajó se deja como «Asistió» o «Justificada con goce»).</div>';
   } else {
-    s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
+    s += '<h3 class="nom-h3">Registro diario · se llena a mano</h3><div class="tabla-wrap"><table><thead><tr><th>Día</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Entrada</th><th title="La checada de Jibble: sólo informa, no cambia el pago">Salida</th><th>Se presentó</th><th class="num">Express</th><th class="num">Completo solo</th><th class="num">Completo en pareja</th><th class="num">Importe</th></tr></thead><tbody>';
     for (i = 0; i < p.reg.length; i++) {
       x = p.reg[i];
-      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + '</span></td><td><select id="nr-p' + i + '" ' + on("change", "nomReg", p.id, x.dia, "pres") + nomDis() + ">" + opcion("true", "Sí", x.pres ? "true" : "false") + opcion("false", "No", x.pres ? "true" : "false") + "</select></td>" +
+      s += "<tr><td>" + NOM_DIAS[i] + ' <span class="muted chico-t">' + h(nomDiaMes(x.dia)) + '</span></td><td>' + (x.ent || "—") + "</td><td>" + (x.sal || (x.ent ? '<span style="color:var(--ambar)">sin salida</span>' : "—")) + '</td><td><select id="nr-p' + i + '" ' + on("change", "nomReg", p.id, x.dia, "pres") + nomDis() + ">" + opcion("true", "Sí", x.pres ? "true" : "false") + opcion("false", "No", x.pres ? "true" : "false") + "</select></td>" +
         '<td class="num"><input id="nr-e' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.exp + '" ' + on("change", "nomReg", p.id, x.dia, "exp") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num"><input id="nr-s' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.solo + '" ' + on("change", "nomReg", p.id, x.dia, "solo") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num"><input id="nr-r' + i + '" type="number" min="0" step="1" style="width:80px" value="' + x.par + '" ' + on("change", "nomReg", p.id, x.dia, "par") + (nomCerrada() || !x.pres ? " disabled" : "") + "></td>" +
         '<td class="num">' + (x.pres ? nomPesos(x.importe) : "—") + "</td></tr>";
     }
-    s += '</tbody><tfoot><tr><td><b>Semana</b></td><td>' + c.dias + ' días</td><td class="num">' + c.exp + '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num"><b>' + nomPesos(c.comision) + '</b></td></tr></tfoot></table></div><div class="nota">Un día cuenta como trabajado si se presentó, aunque haya hecho 0 vehículos. El completo en pareja se anota a cada uno y paga la mitad.</div>';
+    s += '</tbody><tfoot><tr><td><b>Semana</b></td><td></td><td></td><td>' + c.dias + ' días</td><td class="num">' + c.exp + '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num"><b>' + nomPesos(c.comision) + '</b></td></tr></tfoot></table></div><div class="nota">Un día cuenta como trabajado si se presentó, aunque haya hecho 0 vehículos. El completo en pareja se anota a cada uno y paga la mitad. Entrada y salida son la checada de Jibble: sólo informan, no cambian el pago.</div>';
   }
 
   s += '<div class="grid2" style="margin-top:12px"><div>';
