@@ -289,6 +289,7 @@ function cargarInicio(alEntrar) {
 function inicio() {
   if (!INI) { pedirNip(""); return; }
   VA = null;
+  olvidarBorradorVale();   // (auditoria del 8/dic, D2) un vale que ya se dejo no reaparece al recargar
   var vs = INI.vales || [], cs = INI.cortes || [], h, i;
   h = '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir un vale<small>adelanto, préstamo, gasto o compra</small></button>';
   h += '<button class="grande b-verde" onclick="tomar(\'corte\')">Subir el corte de caja<small>al terminar tu turno</small></button>';
@@ -384,7 +385,8 @@ function fechaPorOmision(V, rev) {
 function leerVale(url, paraCorte) {
   var esperado = paraCorte && CO ? CO.folioPedido : null;
   // (281) "Tomar otra foto" del vale no pierde la evidencia que ya se subio.
-  var evid = VA && VA.evid && VA.evid.estado === "lista" ? VA.evid : null;
+  // Cualquiera que sea su estado: si estaba subiendo, la misma subida termina sobre el vale releido (D3).
+  var evid = VA && VA.evid ? VA.evid : null;
   leyendo("Leyendo el vale…", url);
   llamar("/vale-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
     var dm = d.duda_monto || [], duda = [], i;
@@ -622,7 +624,7 @@ function revisarVale(entera) {
     // Se intento guardar y la respuesta se perdio: si la base dice que ESE vale ya
     // lo subio esta misma cajera hoy, con el mismo tipo y monto, si quedo (C-1).
     if (d.repetido && d.ya_guardado && V.intento !== undefined && V.intento !== null && Number(V.intento) === Number(V.vale.folio)) {
-      valeGuardado(V, { folio: d.folio || V.vale.folio, mensaje: d.mensaje });
+      valeGuardado(V, { folio: d.folio || V.vale.folio, mensaje: d.mensaje, evidencia: !!(V.evid && V.evid.estado === "lista") });
       return;
     }
     llena = fechaPorOmision(V, d);

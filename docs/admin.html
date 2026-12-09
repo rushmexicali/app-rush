@@ -4972,8 +4972,11 @@ function cchHTML(v, d) {
 
 // --- la foto de un vale o de un corte: un enlace firmado que dura 15 minutos ---
 function cchFoto(clase, folio, hay, caducada) {
-  if (!hay) return '<div class="muted chico-t">' + (caducada ? "La foto se borró al cumplir su plazo de guardado. Los datos del registro siguen completos." : "Sin foto guardada.") + "</div>";
+  // El número de modal sube SIEMPRE que se abre un detalle, tenga foto o no (auditoría del 8/dic, D1):
+  // cchEvidencia usa este mismo número, y si un vale sin foto no lo subía, la respuesta tardía de la
+  // evidencia del vale anterior se pintaba en éste.
   var mi = ++CCH.modal;
+  if (!hay) return '<div class="muted chico-t">' + (caducada ? "La foto se borró al cumplir su plazo de guardado. Los datos del registro siguen completos." : "Sin foto guardada.") + "</div>";
   pedirJSON("/caja-foto?clase=" + clase + "&folio=" + folio).then(function (d) {
     var el = document.getElementById("cch-foto");
     if (mi !== CCH.modal || !el) return;
