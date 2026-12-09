@@ -19,6 +19,9 @@
   - El borrador del corte se guarda en el telefono (localStorage): la camara de
     algunos Android recarga la pagina al volver, y a media hoja de corte eso
     seria perder todo lo corregido.
+  - (281) Un vale puede llevar una foto de EVIDENCIA (lo que se compro): es
+    opcional, no se lee, se sube aparte y viaja con el vale al guardarlo. El vale
+    a medias tambien se guarda en el telefono antes de abrir la camara para ella.
   - No esta en sw.js: se ve al recargar.
   - pruebas/vales-telefono.sh EJECUTA este script (con un fetch falso que se
     contesta a mano) y toca sus botones: correrlo despues de cualquier cambio.
@@ -66,6 +69,9 @@
   .aviso.v { background: var(--verde-f); border-color: var(--verde); }
   .aviso button { display: block; width: 100%; margin-top: 8px; padding: 12px; font-size: 16px; }
   .aviso .dos { display: flex; gap: 8px; }
+  .caja .dos { display: flex; gap: 8px; margin-top: 8px; }
+  .caja .dos button { flex: 1; padding: 12px 8px; font-size: 15px; }
+  .caja .mini { margin: 10px auto 4px; }
   .ok { font-size: 15px; padding: 6px 0; color: var(--muted); } .ok::before { content: "✓  "; color: var(--verde); font-weight: 700; }
   .gira { width: 44px; height: 44px; border: 5px solid var(--borde); border-top-color: var(--accent); border-radius: 50%; animation: g 0.9s linear infinite; margin: 50px auto 18px; }
   @keyframes g { to { transform: rotate(360deg); } }
@@ -260,7 +266,7 @@ function entrar() {
 }
 function salir(texto) {
   NIP = ""; VA = null; CO = null;
-  try { localStorage.removeItem("rush_vales_nip"); localStorage.removeItem("rush_vales_corte"); } catch (e) {}
+  try { localStorage.removeItem("rush_vales_nip"); localStorage.removeItem("rush_vales_corte"); localStorage.removeItem("rush_vales_vale"); } catch (e) {}
   pedirNip(texto || "");
 }
 function ponIni(d) { INI = d; INI_EN = new Date().getTime(); }
@@ -270,6 +276,7 @@ function cargarInicio(alEntrar) {
     ponIni(d);
     try { localStorage.setItem("rush_vales_nip", NIP); } catch (e) {}
     if (alEntrar && recuperarCorte()) return;
+    if (alEntrar && recuperarVale()) return;
     inicio();
   }, function (e) {
     if (e.message === "NIP") return;
@@ -321,6 +328,9 @@ function alVolver() {
 /* ============================ la foto ============================ */
 function tomar(para) {
   FOTO_PARA = para;
+  // (281) Antes de abrir la camara para la evidencia se guarda el vale a medias: si
+  // el telefono recarga la pagina al volver, el vale ya leido no se pierde.
+  if (para === "evidencia") guardarBorradorVale();
   var c = $("cam");
   c.value = "";
   c.click();
@@ -350,6 +360,8 @@ function achicar(archivo, lado, calidad, listo, mal) {
 function fotoElegida() {
   var c = $("cam"), a = c.files && c.files[0], para = FOTO_PARA;
   if (!a) return;
+  // (281) La evidencia no se lee ni cambia de pantalla: se sube y el vale sigue a la vista.
+  if (para === "evidencia") { evidenciaElegida(a); return; }
   // Si hay un corte en curso (su foto otra vez, o un vale pedido desde el), "Volver" regresa a el (C-8).
   var volver = CO && (para === "corte" || para === "valeDelCorte" || (VA && VA.paraCorte)) ? "alCorte()" : "inicio()";
   leyendo("Preparando la foto…", null);
@@ -371,6 +383,8 @@ function fechaPorOmision(V, rev) {
 }
 function leerVale(url, paraCorte) {
   var esperado = paraCorte && CO ? CO.folioPedido : null;
+  // (281) "Tomar otra foto" del vale no pierde la evidencia que ya se subio.
+  var evid = VA && VA.evid && VA.evid.estado === "lista" ? VA.evid : null;
   leyendo("Leyendo el vale…", url);
   llamar("/vale-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
     var dm = d.duda_monto || [], duda = [], i;
@@ -378,7 +392,8 @@ function leerVale(url, paraCorte) {
     for (i = 0; i < dm.length; i++) if (dm[i] !== null && dm[i] !== undefined && Number(dm[i]) > 0) duda.push(Number(dm[i]));
     VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
            empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
-           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido };
+           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evid: evid };
+    olvidarBorradorVale();
     fechaPorOmision(VA, VA.rev);
     VA.original = JSON.stringify(VA.vale);
     if (!VA.rev) revisarVale(); else confirmarVale();
@@ -422,23 +437,120 @@ function valeAbajoHTML(V) {
     else if (r.nomina)
       h += '<div class="aviso v">Entra a la nómina: a <b>' + esc(r.nomina.persona) + "</b> se le descuentan <b>" + p(r.nomina.descuento) + "</b> el martes " + diaTxt(r.nomina.martes) + ".</div>";
   }
-  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || r.fallo || V.duda || !V.rev ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
+  // (281) Mientras la evidencia sube no se guarda: las dos fotos van juntas.
+  if (evidSubiendo(V)) h += '<div class="muted centro" style="margin-bottom:10px">Espera a que termine de subir la foto de evidencia…</div>';
+  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || r.fallo || V.duda || !V.rev || evidSubiendo(V) ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
   return h;
+}
+
+/* ============================ evidencia (281) ============================
+   Una segunda foto, OPCIONAL: lo que se compro (el shampoo, la tornilleria). No
+   se lee: se sube tal cual a /vale-evidencia, que devuelve su ruta, y esa ruta
+   viaja con el vale al guardarlo. El servidor manda las dos fotos juntas al
+   grupo. Si la subida falla, el vale se puede guardar sin ella.
+   VA.evid = { estado: "subiendo" | "lista" | "fallo", url, path, error, n } */
+function evidSubiendo(V) { return !!(V && V.evid && V.evid.estado === "subiendo"); }
+function valeEvidHTML(V) {
+  var e = V.evid, h;
+  if (!e) return '<button class="grande b-liso" onclick="tomar(\'evidencia\')">Agregar foto de evidencia<small>opcional: lo que se compró (el producto, la pieza)</small></button>';
+  h = '<div class="caja"><div class="fila"><span class="et">Foto de evidencia</span><span class="va">' +
+      (e.estado === "subiendo" ? "subiendo…" : e.estado === "lista" ? "lista ✓" : "no se subió") + "</span></div>";
+  if (e.url) h += '<img class="mini" alt="" src="' + e.url + '">';
+  if (e.estado === "fallo")
+    h += '<div class="aviso r"><b>No se pudo subir la evidencia.</b> ' + esc(punto(e.error || "Intenta otra vez")) + " Puedes intentar otra vez o guardar el vale sin ella." +
+         (e.url ? '<button onclick="subirEvidencia()">Intentar otra vez</button>' : "") + "</div>";
+  if (e.estado !== "subiendo")
+    h += '<div class="dos"><button onclick="tomar(\'evidencia\')">Tomar otra evidencia</button><button onclick="quitarEvidencia()">Quitar evidencia</button></div>';
+  return h + "</div>";
+}
+// Solo los dos pedazos que dependen de la evidencia: su recuadro y el boton de guardar.
+function retocarEvid() {
+  var V = VA, a = $("v-evid"), b = $("v-abajo");
+  if (!V || EN !== "vale") return;
+  if (!a || !b || V.forma !== "normal") { confirmarVale(true); return; }
+  a.innerHTML = valeEvidHTML(V); b.innerHTML = valeAbajoHTML(V);
+}
+function evidenciaElegida(archivo) {
+  var V = VA, e;
+  if (!V) return;
+  e = V.evid = { estado: "subiendo", url: null, path: null, error: null, n: 0 };
+  retocarEvid();
+  achicar(archivo, 1600, 0.72, function (url) {
+    if (!VA || VA.evid !== e) return;
+    e.url = url;
+    subirEvidencia();
+  }, function (texto) {
+    if (!VA || VA.evid !== e) return;
+    e.estado = "fallo"; e.error = texto;
+    retocarEvid();
+  });
+}
+function subirEvidencia() {
+  var e = VA && VA.evid, mi;
+  if (!e || !e.url) return;
+  mi = ++e.n;
+  e.estado = "subiendo"; e.error = null;
+  retocarEvid();
+  llamar("/vale-evidencia", { imagen: e.url.slice(e.url.indexOf(",") + 1) }, 60).then(function (d) {
+    if (!VA || VA.evid !== e || e.n !== mi) return;     // se quito, se cambio o ya es otro vale
+    if (!d.evidencia_path) { e.estado = "fallo"; e.error = "El servidor no contestó bien"; retocarEvid(); return; }
+    e.estado = "lista"; e.path = d.evidencia_path;
+    retocarEvid();
+  }, function (er) {
+    if (!VA || VA.evid !== e || e.n !== mi || er.message === "NIP") return;
+    e.estado = "fallo"; e.error = er.message;
+    retocarEvid();
+  });
+}
+function quitarEvidencia() {
+  if (!VA) return;
+  VA.evid = null;
+  retocarEvid();
+}
+/* El vale a medias se guarda en el telefono justo antes de abrir la camara para la
+   evidencia (sin las fotos: ya estan en el servidor). Si la pagina se recarga al
+   volver, al entrar se retoma. Solo el de quien entro, y solo 20 minutos. */
+function guardarBorradorVale() {
+  var V = VA;
+  try {
+    if (!V || V.paraCorte) { localStorage.removeItem("rush_vales_vale"); return; }
+    localStorage.setItem("rush_vales_vale", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null,
+      vale: V.vale, lectura: V.lectura, notas: V.notas, candidatos: V.candidatos, empleado_leido: V.empleado_leido, duda: V.duda,
+      leido: V.leido, original: V.original, tocoFecha: !!V.tocoFecha,
+      evid: V.evid && V.evid.estado === "lista" ? V.evid.path : null }));
+  } catch (e) {}
+}
+function olvidarBorradorVale() { try { localStorage.removeItem("rush_vales_vale"); } catch (e) {} }
+function recuperarVale() {
+  var t = null, d = null;
+  try { t = localStorage.getItem("rush_vales_vale"); } catch (e) {}
+  if (!t) return false;
+  try { d = JSON.parse(t); } catch (e2) { d = null; }
+  olvidarBorradorVale();
+  if (!d || !d.vale || !d.en || new Date().getTime() - d.en > 20 * 60 * 1000 || (d.de && INI && d.de !== INI.quien)) return false;
+  VA = { vale: d.vale, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [], empleado_leido: d.empleado_leido || null,
+         duda: d.duda || null, rev: null, foto: null, paraCorte: false, esperado: null, leido: d.leido !== false, original: d.original || JSON.stringify(d.vale),
+         tocoFecha: !!d.tocoFecha, retomado: true,
+         evid: d.evid ? { estado: "lista", url: null, path: d.evid, error: null, n: 0 } : null };
+  revisarVale(true);
+  return true;
 }
 // `misma`: es la misma pantalla que ya se ve (no sube al principio ni pierde la casilla en uso).
 function confirmarVale(misma) {
   var V = VA, v = V.vale, r = V.rev || {}, h, i, ops, nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
   misma = misma && EN === "vale";
   if (r.repetido) {
-    h = '<img class="mini" alt="" src="' + V.foto + '"><div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
+    h = (V.foto ? '<img class="mini" alt="" src="' + V.foto + '">' : "") + '<div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
         '<div class="caja"><div class="fila"><span class="et">¿Leí mal el folio?</span><input id="v-folio" class="num" inputmode="numeric" value="' + esc(v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div></div>' +
         '<button class="grande" onclick="entendido()">Entendido</button>';
     if (misma) repintar(h); else pant(h);
     V.forma = "repetido"; EN = "vale";
     return;
   }
-  h = '<img class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">';
+  // Un vale retomado tras recargar la pagina (281) ya no trae su foto en el telefono: esta en el servidor.
+  h = V.foto ? '<img class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "";
   h += '<div class="tit">' + (V.leido ? "¿Leí bien el vale?" : "Escribe los datos del vale") + "</div>";
+  if (V.retomado) h += '<div class="aviso a">Recuperé el vale que estabas subiendo. Su foto ya está guardada' + (V.evid ? ", y la de evidencia también" : "; si ibas a agregar la de evidencia, tómala otra vez") + ".</div>";
   for (i = 0; i < V.notas.length; i++) h += '<div class="aviso a">' + esc(V.notas[i]) + "</div>";
   h += '<div id="v-pide">' + valePideHTML(V) + "</div>";
   h += '<div class="caja">';
@@ -459,6 +571,7 @@ function confirmarVale(misma) {
   h += '<div class="fila"><span class="et">Fecha</span><input id="v-fecha" type="date" value="' + esc(v.fecha || "") + '" onchange="cambioVale(\'fecha\',this.value)"></div>';
   if (V.leido) h += '<div class="fila"><span class="et">Firmas</span><span class="va">' + (v.firma_recibe ? "recibe ✓" : "recibe ✗") + " · " + (v.firma_autoriza ? "autoriza ✓" : "autoriza ✗") + "</span></div>";
   h += "</div>";
+  h += '<div id="v-evid">' + valeEvidHTML(V) + "</div>";
   h += '<div id="v-abajo">' + valeAbajoHTML(V) + "</div>";
   h += '<button class="grande b-liso" onclick="tomar(\'' + (V.paraCorte ? "valeDelCorte" : "vale") + '\')">Tomar otra foto</button>';
   h += '<button class="grande b-liso" onclick="dejarVale()">Cancelar</button>';
@@ -487,6 +600,7 @@ function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(true); }
 function dejarVale() {
   var V = VA;
   VA = null;
+  olvidarBorradorVale();
   if (V && V.paraCorte && CO) alCorte(); else inicio();
 }
 // Salir de "Este vale ya está registrado": el inicio se vuelve a pedir, para que
@@ -494,6 +608,7 @@ function dejarVale() {
 function entendido() {
   var V = VA;
   VA = null;
+  olvidarBorradorVale();
   if (V && V.paraCorte && CO) volverAlCorte(); else terminar();
 }
 function revisarVale(entera) {
@@ -521,7 +636,9 @@ function revisarVale(entera) {
   });
 }
 function valeGuardado(V, d) {
-  var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") + "</div>";
+  var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") +
+          (d.evidencia ? "<br>Se guardó con su foto de evidencia." : "") + "</div>";
+  olvidarBorradorVale();
   h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
                    : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button><button class="grande" onclick="terminar()">Terminar</button>';
   VA = null;
@@ -530,9 +647,11 @@ function valeGuardado(V, d) {
 }
 function guardarVale() {
   var V = VA, cuerpo;
-  if (ENVIANDO || !V || V.revisando || V.duda || !V.rev || V.rev.bloquea || V.rev.fallo) return;
+  if (ENVIANDO || !V || V.revisando || V.duda || !V.rev || V.rev.bloquea || V.rev.fallo || evidSubiendo(V)) return;
   cuerpo = JSON.parse(JSON.stringify(V.vale));
   cuerpo.lectura = V.lectura;
+  // (281) La evidencia viaja solo si de verdad se subio; una que fallo no detiene el vale.
+  cuerpo.evidencia_path = V.evid && V.evid.estado === "lista" && V.evid.path ? V.evid.path : null;
   cuerpo.corregido = !V.leido || JSON.stringify(V.vale) !== V.original;
   ENVIANDO = true; V.noGuardo = null;
   leyendo("Guardando el vale…", null);

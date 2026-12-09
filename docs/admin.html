@@ -4926,6 +4926,7 @@ function cchHTML(v, d) {
     if (!c.cancelado && c.pasa_tope) estado += ' <span class="chip ambar">pasa del tope</span>';
     if (!c.cancelado && (c.firma_recibe === false || c.firma_autoriza === false)) estado += ' <span class="chip ambar">sin firma</span>';
     estado += cchSinFoto(c);
+    if (c.evidencia) estado += ' <span class="chip">con evidencia</span>';   // (281) trae la foto de lo que se compró
     x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + '><td><button type="button" class="enlace" title="Ver el vale"><b>' + h(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
          '</td><td class="num">' + cchP(c.monto) + "</td><td>" + h(c.subio) + "</td><td>" + (c.corte ? cchF4(c.corte) : '<span class="chip">sin corte</span>') + "</td><td>" + estado + "</td></tr>";
   }
@@ -4984,12 +4985,28 @@ function cchFoto(clase, folio, hay, caducada) {
   });
   return '<div id="cch-foto"><div class="cargando">Abriendo la foto…</div></div>';
 }
+// (281) La foto de EVIDENCIA de un vale (lo que se compró). Va DESPUÉS de cchFoto y usa su
+// mismo número de modal sin subirlo: si lo subiera, la respuesta de la foto del vale se descartaría.
+function cchEvidencia(folio, hay, caducada) {
+  if (!hay) return caducada ? '<div class="muted chico-t" style="margin-top:8px">La foto de evidencia se borró al cumplir su plazo de guardado.</div>' : "";
+  var mi = CCH.modal;
+  pedirJSON("/caja-foto?clase=evidencia&folio=" + folio).then(function (d) {
+    var el = document.getElementById("cch-evid");
+    if (mi !== CCH.modal || !el) return;
+    el.innerHTML = '<a href="' + h(d.url) + '" target="_blank" rel="noopener"><img alt="Foto de evidencia" src="' + h(d.url) + '" style="max-width:100%;max-height:420px;border-radius:8px;border:1px solid var(--borde);display:block;margin:0 auto"></a>';
+  }, function (e) {
+    var el = document.getElementById("cch-evid");
+    if (mi !== CCH.modal || !el || (e && e.message === "codigo")) return;
+    el.innerHTML = '<span class="muted chico-t">No se pudo abrir la foto de evidencia: ' + h(e && e.message ? e.message : "sin conexión") + "</span>";
+  });
+  return '<div class="muted chico-t" style="margin:10px 0 4px"><b>Foto de evidencia</b> (lo que se compró)</div><div id="cch-evid"><div class="cargando">Abriendo la evidencia…</div></div>';
+}
 function cchLinea(et, va) { return "<dt>" + et + "</dt><dd>" + va + "</dd>"; }
 function cchValeVer(folio) {
   var v = cchVale(folio), nomina, s;
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
-  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
+  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencia(v.folio, v.evidencia, v.evidencia_caducada) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
   s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)));
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
