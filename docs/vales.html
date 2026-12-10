@@ -675,7 +675,8 @@ function guardarBorrador() {
   try {
     if (!CO) { localStorage.removeItem("rush_vales_corte"); return; }
     // `de`: de quien es el borrador. Con otro NIP no se retoma (C-6).
-    localStorage.setItem("rush_vales_corte", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null, corte: CO.corte, lectura: CO.lectura, notas: CO.notas, dudas: CO.dudas, leido: CO.leido }));
+    localStorage.setItem("rush_vales_corte", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null, corte: CO.corte, lectura: CO.lectura, notas: CO.notas, dudas: CO.dudas, leido: CO.leido,
+      inv: CO.inv ? { lista: CO.inv.lista, val: CO.inv.val } : null }));   // (283) lo contado del inventario tambien se retoma
   } catch (e) {}
 }
 /* Un corte a medias de hace menos de 3 horas se retoma al entrar (sin la foto,
@@ -690,15 +691,17 @@ function recuperarCorte() {
     try { localStorage.removeItem("rush_vales_corte"); } catch (e2) {}
     return false;
   }
-  CO = { corte: d.corte, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: null, foto: null, abierto: false, leido: d.leido !== false, retomado: true };
+  CO = { corte: d.corte, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: null, foto: null, abierto: false, leido: d.leido !== false, retomado: true,
+         inv: d.inv && d.inv.val ? { lista: d.inv.lista || null, val: d.inv.val, cargando: false, error: null } : null };
   revisarCorte();
   return true;
 }
 function leerCorte(url) {
   leyendo("Leyendo el corte…", url);
   llamar("/corte-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
+    var inv = CO && CO.inv ? CO.inv : null;   // (283) otra foto del mismo corte no borra lo ya contado
     CO = { corte: d.corte || {}, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: d.revision || null,
-           foto: url, abierto: !d.leido, leido: !!d.leido };
+           foto: url, abierto: !d.leido, leido: !!d.leido, inv: inv };
     if (!CO.corte.salidas) CO.corte.salidas = [];
     guardarBorrador();
     if (!CO.rev) revisarCorte(); else pintarCorte();
@@ -750,8 +753,8 @@ function corteAbajoHTML(C) {
   }
   if (!C.revisando && C.rev) {
     if (r.bloquea) h += '<button class="grande" disabled>' + esc(r.bloquea) + "</button>";
-    else if (mal.length) h += '<button class="grande b-ambar" onclick="guardarCorte()">Guardar con ' + mal.length + (mal.length === 1 ? " pendiente" : " pendientes") + "<small>el dueño lo verá marcado</small></button>";
-    else h += '<button class="grande b-verde" onclick="guardarCorte()">Guardar el corte</button>';
+    else if (mal.length) h += '<button class="grande b-ambar" onclick="irInventario()">Seguir con ' + mal.length + (mal.length === 1 ? " pendiente" : " pendientes") + "<small>sigue el inventario</small></button>";
+    else h += '<button class="grande b-verde" onclick="irInventario()">Siguiente: inventario</button>';
   }
   return h;
 }
@@ -845,6 +848,90 @@ function revisarCorte(entera) {
     if (tecleando()) retocarCorte(); else pintarCorte(true);
   });
 }
+/* ============================ inventario (283) ============================
+   Despues de la hoja de corte la cajera cuenta lo que hay fisicamente (pinos,
+   latas, clips, trapos, rollos) y lo escribe aqui. Se guarda JUNTO con el corte.
+   A proposito NO se le dice si coincide con el sistema: cuenta a ciegas. La
+   comparacion contra Zettle la hace el servidor al guardar y sale en Telegram.
+   Lo que la hoja de corte ya trae (los trapos que quedan) se propone escrito. */
+function irInventario() {
+  var C = CO;
+  if (ENVIANDO || !C || C.revisando || !C.rev || C.rev.bloquea) return;
+  if (!C.inv) C.inv = { lista: null, val: {}, cargando: false, error: null };
+  pintarInventario();
+  if (!C.inv.lista && !C.inv.cargando) cargarInventario();
+}
+function cargarInventario() {
+  var C = CO, I;
+  if (!C || !C.inv) return;
+  I = C.inv; I.cargando = true; I.error = null;
+  pintarInventario(true);
+  llamar("/inventario-lista").then(function (d) {
+    var l = d.articulos || [], i, a, v;
+    if (CO !== C) return;
+    I.cargando = false; I.lista = l;
+    for (i = 0; i < l.length; i++) {
+      a = l[i];
+      if (!a.campo_del_corte || I.val.hasOwnProperty("a" + a.id)) continue;
+      v = C.corte[a.campo_del_corte];
+      if (v !== null && v !== undefined && v !== "") I.val["a" + a.id] = String(v);
+    }
+    guardarBorrador();
+    if (EN === "inventario") pintarInventario(true);
+  }, function (e) {
+    if (CO !== C || e.message === "NIP") return;
+    I.cargando = false; I.error = e.message;
+    if (EN === "inventario") pintarInventario(true);
+  });
+}
+// `misma`: es la misma pantalla que ya se ve (no sube al principio ni pierde la casilla en uso).
+function pintarInventario(misma) {
+  var C = CO, I, l, h, i, a, g = null, v;
+  if (!C || !C.inv) { inicio(); return; }
+  I = C.inv; l = I.lista;
+  h = '<div class="tit">Inventario · Corte ' + f4(C.corte.folio) + "</div>";
+  h += '<div class="muted" style="margin-bottom:12px">Cuenta lo que hay físicamente y escribe cuántos hay de cada cosa.</div>';
+  if (I.cargando) h += '<div class="centro"><div class="gira"></div><div class="muted">Cargando la lista…</div></div>';
+  else if (!l) h += '<div class="aviso r"><b>No se pudo cargar la lista.</b> ' + esc(punto(I.error || "Intenta otra vez")) + '<button onclick="cargarInventario()">Intentar otra vez</button></div>';
+  else if (!l.length) h += '<div class="aviso a">No hay nada que contar.</div>';
+  else {
+    for (i = 0; i < l.length; i++) {
+      a = l[i];
+      if (a.grupo !== g) { if (g !== null) h += "</div>"; h += '<div class="caja"><div class="sub" style="margin-top:0">' + esc(a.grupo) + "</div>"; g = a.grupo; }
+      v = I.val["a" + a.id];
+      h += '<div class="fila"><span class="et" style="color:var(--fg);font-size:17px">' + esc(a.nombre) + '</span><input id="i-' + Number(a.id) + '" class="num" inputmode="numeric" autocomplete="off" value="' +
+           esc(v === undefined || v === null ? "" : v) + '" oninput="cambioInv(' + Number(a.id) + ',this.value)"></div>';
+    }
+    h += "</div>";
+    h += '<button class="grande b-verde" onclick="guardarCorte(true)">Guardar corte e inventario</button>';
+  }
+  h += '<button class="grande b-liso" onclick="alCorte()">← Volver al corte</button>';
+  h += '<div class="pie" style="margin-top:8px"><button onclick="guardarCorte(false)">Guardar el corte sin inventario</button></div>';
+  if (misma && EN === "inventario") repintar(h); else pant(h);
+  EN = "inventario";
+}
+function cambioInv(id, valor) {
+  if (!CO || !CO.inv) return;
+  CO.inv.val["a" + id] = valor; guardarBorrador();
+}
+/* Lo contado, listo para mandar: [{id, contado}]. Un renglon vacio cuenta como
+   cero (se confirma antes). Devuelve nulo si no se puede guardar asi. */
+function conteoDelInventario(C) {
+  var I = C.inv, l = I && I.lista, inv = [], vacios = 0, malos = 0, i, v;
+  if (!l || !l.length) return null;
+  for (i = 0; i < l.length; i++) {
+    v = I.val["a" + l[i].id];
+    v = v === undefined || v === null ? "" : String(v).replace(/\s/g, "");
+    if (v === "") { vacios++; inv.push({ id: l[i].id, contado: 0 }); }
+    else if (!/^[0-9]{1,5}$/.test(v)) malos++;
+    else inv.push({ id: l[i].id, contado: parseInt(v, 10) });
+  }
+  if (malos) { alert(malos === 1 ? "Hay una cantidad que no es un número entero. Revísala." : "Hay " + malos + " cantidades que no son un número entero. Revísalas."); return null; }
+  if (vacios === l.length) { alert("Escribe cuántos hay de cada cosa."); return null; }
+  if (vacios && !confirm("Dejaste " + vacios + (vacios === 1 ? " renglón" : " renglones") + " sin número. ¿Se " + (vacios === 1 ? "guarda" : "guardan") + " como cero?")) return null;
+  return inv;
+}
+
 function cancelarCorte() {
   if (!confirm("¿Cancelar este corte? Lo que corregiste se pierde.")) return;
   CO = null; guardarBorrador(); inicio();
@@ -855,6 +942,7 @@ function corteGuardado(d, yaEstaba) {
   CO = null; guardarBorrador();
   pant((yaEstaba ? '<div class="aviso a">Este corte ya estaba guardado' + (d.hora ? " (lo subiste hoy a las " + esc(d.hora) + ")" : "") + ". Quité el borrador que quedaba en este teléfono.</div>" : "") +
        '<div class="aviso ' + (d.pendientes ? "a" : "v") + '"><b>Corte ' + f4(d.folio) + " guardado" + (d.pendientes ? " con " + d.pendientes + (d.pendientes === 1 ? " pendiente." : " pendientes.") : ".") + "</b></div>" +
+       (d.inventario ? '<div class="aviso v">Inventario guardado.</div>' : "") +
        '<div class="caja"><div class="tit" style="margin:0 0 6px">Lleva a la caja fuerte</div>' +
        '<div class="fila"><span class="et">Pesos</span><span class="va">' + p(dep.pesos) + "</span></div>" +
        '<div class="fila"><span class="et">Dólares</span><span class="va">US$' + esc(dep.usd || 0) + "</span></div>" +
@@ -862,13 +950,20 @@ function corteGuardado(d, yaEstaba) {
        '<button class="grande" onclick="terminar()">Terminar</button>');
   refrescarInicio(null);
 }
-function guardarCorte() {
-  var C = CO, n, cuerpo;
+// `conInventario`: viene de la pantalla del inventario (283) y manda lo contado
+// junto con el corte. Sin el, el corte se guarda solo (y el dueño lo ve marcado).
+function guardarCorte(conInventario) {
+  var C = CO, n, cuerpo, inv = null;
   if (ENVIANDO || !C || C.revisando || !C.rev || C.rev.bloquea) return;
+  if (conInventario) {
+    inv = conteoDelInventario(C);
+    if (!inv) return;
+  } else if (EN === "inventario" && !confirm("¿Guardar el corte SIN el inventario? El dueño lo verá marcado.")) return;
   n = (C.rev.problemas || []).length;
   if (n && !confirm("El corte se guarda con " + n + (n === 1 ? " pendiente" : " pendientes") + " y el dueño lo verá marcado. ¿Guardar así?")) return;
   cuerpo = JSON.parse(JSON.stringify(C.corte));
   cuerpo.lectura = C.lectura;
+  if (inv) cuerpo.inventario = inv;
   ENVIANDO = true; C.noGuardo = null;
   leyendo("Guardando el corte…", null);
   llamar("/corte-guardar", { corte: cuerpo }).then(function (d) {
