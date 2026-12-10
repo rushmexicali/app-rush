@@ -4000,8 +4000,9 @@ function nomParam(k) { return NOM.d && NOM.d.parametros ? nomNum(NOM.d.parametro
 function vNomina(v, pinta) {
   var k;
   v.sub = v.sub || "semana";
-  if (!esFecha(v.lunes)) v.lunes = nomLunesDe(sumarDias(hoyLocal(), -7));   // abre en la ultima semana completa
-  var lunes = v.lunes, sub = v.sub, token = TOKEN;
+  // (285) Sin semana elegida la decide la BASE (`/nomina` sin lunes): la última completa, o la
+  // siguiente si ésa ya está marcada como pagada en Caja chica. `lunes` nulo = "la que toque".
+  var lunes = esFecha(v.lunes) ? v.lunes : null, sub = v.sub, token = TOKEN;
   if (sub === "finiquito") { finVista(v, pinta, token); return; }   // 270: calculadora, no depende de la semana
   if (sub === "empleados" || sub === "parametros") {
     // Con la lista ya en pantalla no se pinta "cargando": se deja lo que hay y al
@@ -4021,18 +4022,19 @@ function vNomina(v, pinta) {
     }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
     return;
   }
-  if (NOM.fresco && NOM.d && NOM.d.lunes === lunes) { NOM.fresco = false; pinta(nomVistaHTML(v, NOM.d)); return; }   // recien contestada por una captura
+  if (lunes && NOM.fresco && NOM.d && NOM.d.lunes === lunes) { NOM.fresco = false; pinta(nomVistaHTML(v, NOM.d)); return; }   // recien contestada por una captura
   NOM.fresco = false;
   pinta(nomSubs(v) + cargando());
-  pedirJSON("/nomina?lunes=" + lunes).then(function (d) {
-    if (token !== TOKEN || VISTA.lunes !== lunes) return;
-    if (!d || !d.personas || d.lunes !== lunes) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la semana.")); return; }
+  pedirJSON(lunes ? "/nomina?lunes=" + lunes : "/nomina").then(function (d) {
+    if (token !== TOKEN || (lunes && VISTA.lunes !== lunes)) return;
+    if (!d || !d.personas || !esFecha(d.lunes) || (lunes && d.lunes !== lunes)) { pinta(nomSubs(v) + errorHTML("La respuesta no trae la semana.")); return; }
+    if (!lunes) { lunes = d.lunes; v.lunes = d.lunes; VISTA.lunes = d.lunes; }   // la semana que la base dijo que toca
     NOM.d = d;
     k = lunes;
     if (d.estado !== "cerrada" && !d.jibble_en && !NOM.jibble[k] && !NOM.leyendo) { NOM.jibble[k] = true; pinta(nomVistaHTML(v, d)); nomLeerJibble(false); return; }
     pinta(nomVistaHTML(v, d));
     nomRepintar(false);
-  }, function (e) { if (token !== TOKEN || VISTA.lunes !== lunes) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
+  }, function (e) { if (token !== TOKEN || (lunes && VISTA.lunes !== lunes)) return; if (e.message !== "codigo") pinta(nomSubs(v) + errorHTML(e)); });
 }
 function nomSubs(v) {
   var s = '<div class="fila entre"><div><h1>Nómina</h1><div class="muted">De lunes a domingo; se paga el martes. Jibble prellena la asistencia y aquí se corrige.</div></div></div><div class="presets" style="margin:10px 0">';
@@ -4927,6 +4929,7 @@ function cchHTML(v, d) {
     if (!c.cancelado && (c.firma_recibe === false || c.firma_autoriza === false)) estado += ' <span class="chip ambar">sin firma</span>';
     estado += cchSinFoto(c);
     if (c.evidencia) estado += ' <span class="chip">con evidencia</span>';   // (281) trae la foto de lo que se compró
+    if (c.ticket) estado += ' <span class="chip">con ticket</span>';   // (284) trae la foto del ticket de compra
     x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + '><td><button type="button" class="enlace" title="Ver el vale"><b>' + h(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
          '</td><td class="num">' + cchP(c.monto) + "</td><td>" + h(c.subio) + "</td><td>" + (c.corte ? cchF4(c.corte) : '<span class="chip">sin corte</span>') + "</td><td>" + estado + "</td></tr>";
   }
@@ -4988,28 +4991,30 @@ function cchFoto(clase, folio, hay, caducada) {
   });
   return '<div id="cch-foto"><div class="cargando">Abriendo la foto…</div></div>';
 }
-// (281) La foto de EVIDENCIA de un vale (lo que se compró). Va DESPUÉS de cchFoto y usa su
-// mismo número de modal sin subirlo: si lo subiera, la respuesta de la foto del vale se descartaría.
-function cchEvidencia(folio, hay, caducada) {
-  if (!hay) return caducada ? '<div class="muted chico-t" style="margin-top:8px">La foto de evidencia se borró al cumplir su plazo de guardado.</div>' : "";
+// (281) La foto de EVIDENCIA de un vale (lo que se compró) y (284) la de su TICKET de compra.
+// Van DESPUÉS de cchFoto y usan su mismo número de modal sin subirlo: si lo subieran, la
+// respuesta de la foto del vale se descartaría. `clase`: "evidencia" (por omisión) o "ticket".
+function cchEvidencia(folio, hay, caducada, clase) {
+  var tk = clase === "ticket", id = tk ? "cch-tick" : "cch-evid", nom = tk ? "del ticket" : "de evidencia";
+  if (!hay) return caducada ? '<div class="muted chico-t" style="margin-top:8px">La foto ' + nom + " se borró al cumplir su plazo de guardado.</div>" : "";
   var mi = CCH.modal;
-  pedirJSON("/caja-foto?clase=evidencia&folio=" + folio).then(function (d) {
-    var el = document.getElementById("cch-evid");
+  pedirJSON("/caja-foto?clase=" + (tk ? "ticket" : "evidencia") + "&folio=" + folio).then(function (d) {
+    var el = document.getElementById(id);
     if (mi !== CCH.modal || !el) return;
-    el.innerHTML = '<a href="' + h(d.url) + '" target="_blank" rel="noopener"><img alt="Foto de evidencia" src="' + h(d.url) + '" style="max-width:100%;max-height:420px;border-radius:8px;border:1px solid var(--borde);display:block;margin:0 auto"></a>';
+    el.innerHTML = '<a href="' + h(d.url) + '" target="_blank" rel="noopener"><img alt="Foto ' + nom + '" src="' + h(d.url) + '" style="max-width:100%;max-height:420px;border-radius:8px;border:1px solid var(--borde);display:block;margin:0 auto"></a>';
   }, function (e) {
-    var el = document.getElementById("cch-evid");
+    var el = document.getElementById(id);
     if (mi !== CCH.modal || !el || (e && e.message === "codigo")) return;
-    el.innerHTML = '<span class="muted chico-t">No se pudo abrir la foto de evidencia: ' + h(e && e.message ? e.message : "sin conexión") + "</span>";
+    el.innerHTML = '<span class="muted chico-t">No se pudo abrir la foto ' + nom + ": " + h(e && e.message ? e.message : "sin conexión") + "</span>";
   });
-  return '<div class="muted chico-t" style="margin:10px 0 4px"><b>Foto de evidencia</b> (lo que se compró)</div><div id="cch-evid"><div class="cargando">Abriendo la evidencia…</div></div>';
+  return '<div class="muted chico-t" style="margin:10px 0 4px"><b>Foto ' + nom + "</b> (" + (tk ? "el ticket o la nota de la compra" : "lo que se compró") + ')</div><div id="' + id + '"><div class="cargando">' + (tk ? "Abriendo el ticket…" : "Abriendo la evidencia…") + "</div></div>";
 }
 function cchLinea(et, va) { return "<dt>" + et + "</dt><dd>" + va + "</dd>"; }
 function cchValeVer(folio) {
   var v = cchVale(folio), nomina, s;
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
-  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencia(v.folio, v.evidencia, v.evidencia_caducada) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
+  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencia(v.folio, v.evidencia, v.evidencia_caducada) + cchEvidencia(v.folio, v.ticket, v.ticket_caducada, "ticket") + '<dl class="kv" style="grid-template-columns:150px 1fr">';
   s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)));
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
