@@ -22,7 +22,8 @@
   - (281) Un vale puede llevar una foto de EVIDENCIA (lo que se compro): es
     opcional, no se lee, se sube aparte y viaja con el vale al guardarlo. El vale
     a medias tambien se guarda en el telefono antes de abrir la camara para ella.
-  - No esta en sw.js: se ve al recargar.
+  - No esta en sw.js. Una version nueva se ve al recargar, y la propia pagina avisa
+    en rojo cuando la hay (se vigila a si misma: ver "aviso de version nueva").
   - pruebas/vales-telefono.sh EJECUTA este script (con un fetch falso que se
     contesta a mano) y toca sus botones: correrlo despues de cualquier cambio.
     Por eso las casillas y los pedazos que se retocan llevan id.
@@ -85,9 +86,13 @@
   #nip { width: 100%; text-align: center; font-size: 34px; letter-spacing: .4em; padding: 14px; margin-bottom: 12px; }
   .pie { text-align: center; margin-top: 24px; }
   .pie button { font-size: 14px; font-weight: 400; color: var(--muted); background: transparent; border: 0; text-decoration: underline; }
+  #aviso-version { max-width: 520px; margin: 0 auto; padding: 0 14px; }
+  #aviso-version button { display: block; width: 100%; margin: 12px 0 0; background: #da3633; border-color: #da3633; color: #fff; border-radius: 14px; padding: 14px 12px; font-size: 22px; font-weight: 900; letter-spacing: .5px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  #aviso-version button small { display: block; font-size: 17px; font-weight: 700; letter-spacing: 0; margin-top: 4px; }
 </style>
 </head>
 <body>
+<div id="aviso-version"></div>
 <div id="pant"></div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
 
@@ -1011,9 +1016,61 @@ function guardarCorte(conInventario) {
   });
 }
 
+/* ============================ aviso de version nueva ============================
+   Lo mismo que ve el supervisor en su app ("HAY UNA ACTUALIZACION"), pero esta
+   pagina NO usa el service worker ni actualizacion.js: se vigila a si misma. Si
+   colgara de sw.js, cada cambio de vales le sacaria el aviso rojo al supervisor
+   y a la caja, y cada cambio de ellos, a las cajeras.
+
+   Como: al abrir se baja esta misma pagina y se guarda su huella (su hoja de
+   estilos y su script); cada 5 minutos, y al volver al frente, se baja otra vez.
+   Si la huella cambio, hay version nueva: sale el aviso rojo arriba. Se compara
+   el CONTENIDO y no las cabeceras: en Pages la fecha y el ETag de todos los
+   archivos cambian con cada publicacion, aunque este no haya cambiado.
+
+   NO recarga sola: a media captura se perderia el vale. Al tocar el aviso se
+   guarda lo que este a medias (se retoma al volver a entrar) y se recarga. */
+var VER = { base: null, hay: false, revisando: false, cada: 5 * 60 * 1000 };
+var ET_ABRE = "<" + "script>", ET_CIERRA = "<" + "/script>";   // partidas: escritas enteras cerrarian este bloque
+function huellaDeHTML(html) {
+  var t = String(html === null || html === undefined ? "" : html).replace(/\r/g, ""), a = t.indexOf("<style>"), b = t.indexOf("<" + "/style>"), c, d;
+  if (a < 0 || b < a) return null;
+  c = t.indexOf(ET_ABRE, b); d = t.lastIndexOf(ET_CIERRA);
+  if (c < 0 || d < c) return null;
+  return t.slice(a, b) + "\n" + t.slice(c, d);
+}
+function revisarVersion() {
+  var url;
+  if (VER.hay || VER.revisando || typeof fetch !== "function" || typeof location === "undefined") return;
+  try { if (document.hidden) return; url = String(location.href).split("#")[0].split("?")[0]; } catch (e) { return; }
+  VER.revisando = true;
+  fetch(url, { cache: "no-store" }).then(function (r) {
+    if (!r || !r.ok) { VER.revisando = false; return; }
+    r.text().then(function (t) {
+      var h = huellaDeHTML(t);
+      VER.revisando = false;
+      if (!h) return;                                   // no es esta pagina (un error del servidor): no dice nada
+      if (VER.base === null) { VER.base = h; return; }  // la primera vez: con esto se compara
+      if (h !== VER.base) { VER.hay = true; pintarAvisoVersion(); }
+    }, function () { VER.revisando = false; });
+  }, function () { VER.revisando = false; });
+}
+function pintarAvisoVersion() {
+  var el = $("aviso-version");
+  if (!el) return;
+  el.innerHTML = '<button type="button" onclick="reiniciarPorVersion()"><b>HAY UNA ACTUALIZACIÓN</b><small>Toca aquí para reiniciar la app</small></button>';
+}
+function reiniciarPorVersion() {
+  if (ENVIANDO) { alert("Espera a que termine de guardar y tócalo otra vez."); return; }
+  // Lo que este a medias se guarda antes: al volver a entrar se retoma.
+  try { if (CO) guardarBorrador(); if (VA) guardarBorradorVale(); } catch (e) {}
+  location.reload();
+}
+
 /* ============================ arranque ============================ */
 $("cam").onchange = fotoElegida;
-if (document.addEventListener) document.addEventListener("visibilitychange", alVolver);
+if (document.addEventListener) document.addEventListener("visibilitychange", function () { alVolver(); revisarVersion(); });
+if (typeof setInterval === "function") { revisarVersion(); setInterval(revisarVersion, VER.cada); }
 if (NIP) cargarInicio(true); else pedirNip("");
 </script>
 </body>
