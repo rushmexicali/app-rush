@@ -22,6 +22,8 @@
   - (281) Un vale puede llevar una foto de EVIDENCIA (lo que se compro): es
     opcional, no se lee, se sube aparte y viaja con el vale al guardarlo. El vale
     a medias tambien se guarda en el telefono antes de abrir la camara para ella.
+  - (10/dic) Debajo de cada boton de camara hay uno de GALERIA ("Elegir una foto ya
+    tomada"): la entrada `gal` no lleva `capture`. Mismo camino para todo lo demas.
   - No esta en sw.js. Una version nueva se ve al recargar, y la propia pagina avisa
     en rojo cuando la hay (se vigila a si misma: ver "aviso de version nueva").
   - pruebas/vales-telefono.sh EJECUTA este script (con un fetch falso que se
@@ -83,6 +85,9 @@
   .sal input { width: 100%; text-align: right; }
   .sal button { padding: 8px 0; }
   .sub { font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin: 12px 0 4px; }
+  .gal { display: block; width: 100%; margin: -4px 0 14px; padding: 10px 12px; font-size: 15px; font-weight: 400; color: var(--muted); background: transparent; border: 1px dashed var(--borde); border-radius: 10px; text-align: center; }
+  .caja .gal { margin: 8px 0 0; }
+  .aviso .gal { margin: 6px 0 0; padding: 10px 12px; font-size: 15px; color: var(--fg); }
   #nip { width: 100%; text-align: center; font-size: 34px; letter-spacing: .4em; padding: 14px; margin-bottom: 12px; }
   .pie { text-align: center; margin-top: 24px; }
   .pie button { font-size: 14px; font-weight: 400; color: var(--muted); background: transparent; border: 0; text-decoration: underline; }
@@ -95,6 +100,7 @@
 <div id="aviso-version"></div>
 <div id="pant"></div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal" accept="image/*" hidden>
 
 <script>
 var API = "https://rwoyfvddhlabmmuvkpjx.supabase.co/functions/v1/admin";
@@ -108,6 +114,7 @@ var CO = null;         // el corte que se esta confirmando: { corte, lectura, no
 var PASO = 0;          // cada consulta de revision lleva su numero: una respuesta vieja no pisa a una nueva
 var ENVIANDO = false;
 var FOTO_PARA = null;  // "vale" | "corte": para quien es la foto que se esta tomando
+var FOTO_DE = "cam";   // "cam" (la camara) o "gal" (una foto que ya estaba en el telefono)
 var EN = "";           // la pantalla que se ve: "inicio" | "vale" | "corte" | "" (cualquier otra). Una respuesta
                        // que llega tarde solo pinta si la suya sigue a la vista (auditoria del 6/dic, C-7).
 var REFRESCANDO = false;
@@ -180,7 +187,7 @@ function pant(h) { EN = ""; $("pant").innerHTML = cab() + h; window.scrollTo(0, 
 function casillaEnUso() {
   var el = null;
   try { el = document.activeElement; } catch (e) { el = null; }
-  if (!el || !el.id || el.id === "cam" || (el.tagName !== "INPUT" && el.tagName !== "SELECT") || $(el.id) !== el) return null;
+  if (!el || !el.id || el.id === "cam" || el.id === "gal" || (el.tagName !== "INPUT" && el.tagName !== "SELECT") || $(el.id) !== el) return null;
   return el;
 }
 function tecleando() { var el = casillaEnUso(); return !!el && el.tagName === "INPUT"; }
@@ -296,8 +303,8 @@ function inicio() {
   VA = null;
   olvidarBorradorVale();   // (auditoria del 8/dic, D2) un vale que ya se dejo no reaparece al recargar
   var vs = INI.vales || [], cs = INI.cortes || [], h, i;
-  h = '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir un vale<small>adelanto, préstamo, gasto o compra</small></button>';
-  h += '<button class="grande b-verde" onclick="tomar(\'corte\')">Subir el corte de caja<small>al terminar tu turno</small></button>';
+  h = '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir un vale<small>adelanto, préstamo, gasto o compra</small></button>' + galBtn("vale");
+  h += '<button class="grande b-verde" onclick="tomar(\'corte\')">Subir el corte de caja<small>al terminar tu turno</small></button>' + galBtn("corte");
   for (i = 0; i < cs.length; i++)
     h += '<div class="aviso ' + (cs[i].pendientes ? "a" : "v") + '">Corte <b>' + f4(cs[i].folio) + "</b> de hoy: ya se subió" +
          (cs[i].pendientes ? " con " + cs[i].pendientes + (cs[i].pendientes === 1 ? " pendiente" : " pendientes") : "") + ".</div>";
@@ -332,14 +339,22 @@ function alVolver() {
 }
 
 /* ============================ la foto ============================ */
-function tomar(para) {
+/* Dos entradas: `cam` abre la camara directo (capture) y `gal` deja elegir una foto
+   que ya esta en el telefono (10/dic/2026, pedido del dueno). Lo demas es identico:
+   la foto elegida se achica, se lee y se sube por el mismo camino. Debajo de cada
+   boton que abre la camara va su boton chico de galeria (galBtn). */
+function tomar(para, deGaleria) {
   FOTO_PARA = para;
+  FOTO_DE = deGaleria ? "gal" : "cam";
   // (281) Antes de abrir la camara para la evidencia se guarda el vale a medias: si
   // el telefono recarga la pagina al volver, el vale ya leido no se pierde.
   if (para === "evidencia" || para === "ticket") guardarBorradorVale();
-  var c = $("cam");
+  var c = $(FOTO_DE);
   c.value = "";
   c.click();
+}
+function galBtn(para) {
+  return '<button class="gal" onclick="tomar(\'' + para + '\',true)">🖼 Elegir una foto ya tomada</button>';
 }
 /* Achica la foto en el telefono antes de mandarla: el vale a 1600 px, la hoja de
    corte (numeros mas chicos) a 2000. Devuelve el data URL en JPEG. */
@@ -364,7 +379,7 @@ function achicar(archivo, lado, calidad, listo, mal) {
   lector.readAsDataURL(archivo);
 }
 function fotoElegida() {
-  var c = $("cam"), a = c.files && c.files[0], para = FOTO_PARA;
+  var c = $(FOTO_DE === "gal" ? "gal" : "cam"), a = c.files && c.files[0], para = FOTO_PARA;
   if (!a) return;
   // (281) La evidencia no se lee ni cambia de pantalla: se sube y el vale sigue a la vista.
   if (para === "evidencia" || para === "ticket") { evidenciaElegida(a, para === "ticket" ? "tick" : "evid"); return; }
@@ -473,7 +488,7 @@ function evidSubiendo(V) { return extraSubiendo(V, "evid") || extraSubiendo(V, "
 function extraLista(V, cual) { return !!(V && V[cual] && V[cual].estado === "lista" && V[cual].path); }
 function valeEvidHTML(V, cual) {
   var k = cual || "evid", X = EXTRA[k], e = V[k], arg = k === "evid" ? "" : "'" + k + "'", h;
-  if (!e) return '<button class="grande b-liso" onclick="tomar(\'' + X.para + '\')">' + X.agregar + "<small>" + X.sub + "</small></button>";
+  if (!e) return '<button class="grande b-liso" onclick="tomar(\'' + X.para + '\')">' + X.agregar + "<small>" + X.sub + "</small></button>" + galBtn(X.para);
   h = '<div class="caja"><div class="fila"><span class="et">' + X.tit + '</span><span class="va">' +
       (e.estado === "subiendo" ? "subiendo…" : e.estado === "lista" ? "lista ✓" : "no se subió") + "</span></div>";
   if (e.url) h += '<img class="mini" alt="" src="' + e.url + '">';
@@ -481,7 +496,7 @@ function valeEvidHTML(V, cual) {
     h += '<div class="aviso r"><b>' + X.fallo + "</b> " + esc(punto(e.error || "Intenta otra vez")) + " Puedes intentar otra vez o guardar el vale " + X.sin + "." +
          (e.url ? '<button onclick="subirEvidencia(' + arg + ')">Intentar otra vez</button>' : "") + "</div>";
   if (e.estado !== "subiendo")
-    h += '<div class="dos"><button onclick="tomar(\'' + X.para + '\')">' + X.otra + '</button><button onclick="quitarEvidencia(' + arg + ')">' + X.quitar + "</button></div>";
+    h += '<div class="dos"><button onclick="tomar(\'' + X.para + '\')">' + X.otra + '</button><button onclick="quitarEvidencia(' + arg + ')">' + X.quitar + "</button></div>" + galBtn(X.para);
   return h + "</div>";
 }
 // Solo los pedazos que dependen de estas fotos: sus dos recuadros y el boton de guardar.
@@ -611,7 +626,7 @@ function confirmarVale(misma) {
   h += '<div id="v-evid">' + valeEvidHTML(V) + "</div>";
   h += '<div id="v-tick">' + valeEvidHTML(V, "tick") + "</div>";   // (284) la foto del ticket de compra
   h += '<div id="v-abajo">' + valeAbajoHTML(V) + "</div>";
-  h += '<button class="grande b-liso" onclick="tomar(\'' + (V.paraCorte ? "valeDelCorte" : "vale") + '\')">Tomar otra foto</button>';
+  h += '<button class="grande b-liso" onclick="tomar(\'' + (V.paraCorte ? "valeDelCorte" : "vale") + '\')">Tomar otra foto</button>' + galBtn(V.paraCorte ? "valeDelCorte" : "vale");
   h += '<button class="grande b-liso" onclick="dejarVale()">Cancelar</button>';
   if (misma) repintar(h); else pant(h);
   V.forma = "normal"; EN = "vale";
@@ -678,7 +693,7 @@ function valeGuardado(V, d) {
           fotosDeMasTxt(d.evidencia, d.ticket) + "</div>";
   olvidarBorradorVale();
   h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
-                   : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button><button class="grande" onclick="terminar()">Terminar</button>';
+                   : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button>' + galBtn("vale") + '<button class="grande" onclick="terminar()">Terminar</button>';
   VA = null;
   pant(h);
   if (!V.paraCorte) refrescarInicio(null);
@@ -784,7 +799,8 @@ function corteAbajoHTML(C) {
     for (i = 0; i < mal.length; i++) {
       m = mal[i];
       // `t` lo arma la base (corte_revisar) con <b> y nada mas: no lleva texto de la cajera.
-      h += '<div class="aviso r">' + m.t + (m.a ? '<button onclick="arreglar(' + i + ')">' + esc(m.a.etiqueta) + "</button>" : "") + "</div>";
+      h += '<div class="aviso r">' + m.t + (m.a ? '<button onclick="arreglar(' + i + ')">' + esc(m.a.etiqueta) + "</button>" : "") +
+           (m.a && m.a.subir ? '<button class="gal" onclick="arreglar(' + i + ',true)">🖼 Elegir una foto ya tomada</button>' : "") + "</div>";
     }
     if (bien.length) { h += '<div class="caja">'; for (i = 0; i < bien.length; i++) h += '<div class="ok">' + esc(bien[i]) + "</div>"; h += "</div>"; }
   }
@@ -824,7 +840,7 @@ function pintarCorte(misma) {
   }
 
   h += '<div id="c-abajo">' + corteAbajoHTML(C) + "</div>";
-  h += '<button class="grande b-liso" onclick="tomar(\'corte\')">Tomar otra foto del corte</button>';
+  h += '<button class="grande b-liso" onclick="tomar(\'corte\')">Tomar otra foto del corte</button>' + galBtn("corte");
   h += '<button class="grande b-liso" onclick="cancelarCorte()">Cancelar</button>';
   if (misma && EN === "corte") repintar(h); else pant(h);
   EN = "corte";
@@ -841,10 +857,10 @@ function cambioCorte(campo, valor) {
 }
 function cambioSalida(i, campo, valor) { CO.corte.salidas[i][campo] = num(valor); CO.noGuardo = null; guardarBorrador(); revisarCorte(); }
 function quitarSalida(i) { CO.corte.salidas.splice(i, 1); CO.noGuardo = null; guardarBorrador(); revisarCorte(true); }
-function arreglar(i) {
+function arreglar(i, deGaleria) {
   var m = (CO.rev.problemas || [])[i], a = m && m.a, s, j;
   if (!a) return;
-  if (a.subir) { CO.folioPedido = a.subir; tomar("valeDelCorte"); return; }
+  if (a.subir) { CO.folioPedido = a.subir; tomar("valeDelCorte", deGaleria); return; }
   if (a.agregar) CO.corte.salidas.push({ folio: a.agregar, monto: a.monto });
   else if (a.campo === "salida") { s = CO.corte.salidas; for (j = 0; j < s.length; j++) if (Number(s[j].folio) === Number(a.folio)) s[j].monto = a.valor; }
   else if (a.campo) CO.corte[a.campo] = a.valor;
@@ -1069,6 +1085,7 @@ function reiniciarPorVersion() {
 
 /* ============================ arranque ============================ */
 $("cam").onchange = fotoElegida;
+if ($("gal")) $("gal").onchange = fotoElegida;
 if (document.addEventListener) document.addEventListener("visibilitychange", function () { alVolver(); revisarVersion(); });
 if (typeof setInterval === "function") { revisarVersion(); setInterval(revisarVersion, VER.cada); }
 if (NIP) cargarInicio(true); else pedirNip("");
