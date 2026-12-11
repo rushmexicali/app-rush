@@ -4819,7 +4819,7 @@ function cchDeQue(v) { return v.tipo === "adelanto" || v.tipo === "prestamo" ? (
 function cchSigno(n, usd) { n = num(n); if (!n) return ""; return (n < 0 ? "−" : "+") + (usd ? "US$" + Math.abs(n) : cchP(Math.abs(n))); }
 function cchDos(n) { return num(n).toFixed(2); }
 function cchVale(folio) { var l = (VISTA && VISTA.n === "vales" ? VAL.d && VAL.d.vales : CCH.d && CCH.d.vales) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
-function cchCorteDe(folio) { var l = (CCH.d && CCH.d.cortes) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
+function cchCorteDe(folio) { var l = (VISTA && VISTA.n === "vales" ? VAL.d && VAL.d.cortes : CCH.d && CCH.d.cortes) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
 // (266) Todo modal de Caja chica se abre por aqui. Deja la MARCA de este modal en ACC (cerrar() la
 // borra): con ella cchMandar sabe, cuando la respuesta llega, si el modal que mando sigue siendo el
 // que esta a la vista (C-11). Y `foco` es el id de quien recibe el foco: abrir() enfoca el primer
@@ -4854,6 +4854,26 @@ function vCajaChica(v, pinta) {
 }
 function cchMes(ym) { if (!esMes(ym) || ym > mesLocal()) return; VISTA.mes = ym; render(); }
 function cchFiltro(f) { CCH.filtro = f; CCH.fresco = true; render(); }
+
+// El recuadro de los cortes: lo pintan Caja chica y, desde la 290, la pestaña Vales (mismos datos: cortes_lista).
+function cchCortesHTML(cortes, vacio) {
+  var s, i, c, dif, ok;
+  s = '<div class="card" style="margin-top:14px"><h2>Cortes de caja <span class="mini">— uno por turno; toca uno para ver su detalle</span></h2>';
+  if (!cortes.length) s += '<div class="vacio">' + vacio + '</div>';
+  else {
+    s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Cajera</th><th class="num">Efectivo</th><th class="num">Salidas</th><th class="num">Total corte</th><th class="num">Sistema</th><th class="num">Diferencia</th><th class="num">Trapos</th><th>Estado</th></tr>';
+    for (i = 0; i < cortes.length; i++) {
+      c = cortes[i]; dif = num(c.diferencia); ok = !(c.pendientes || []).length;
+      // El folio es un boton sin data-act propio: Enter o espacio dan un click que sube a la fila (teclado, C-16).
+      // (266) Un corte anulado sigue en la lista, marcado: ni "cuadra" ni "pendientes".
+      s += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchCorte", c.folio) + '><td><button type="button" class="enlace" title="Ver el detalle del corte"><b>' + cchF4(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
+           '</td><td class="num">' + cchP(c.salidas) + '</td><td class="num">' + cchP(c.total_corte) + '</td><td class="num">' + cchP(c.sistema) + '</td><td class="num">' + (dif ? cchSigno(dif) : "$0") +
+           '</td><td class="num">' + cchP(c.trapos) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
+    }
+    s += "</table></div>";
+  }
+  return s + "</div>";
+}
 
 function cchHTML(v, d) {
   var s, i, c, x, hoy = mesLocal(), ant = sumarMeses(v.mes, -1), sig = sumarMeses(v.mes, 1), tc = d.tc || {}, nom = d.nomina, caja = d.caja || {};
@@ -4900,21 +4920,7 @@ function cchHTML(v, d) {
        '</div><span class="muted chico-t">Cortes de este mes</span></div></div>';
 
   // Cortes
-  s += '<div class="card" style="margin-top:14px"><h2>Cortes de caja <span class="mini">— uno por turno; toca uno para ver su detalle</span></h2>';
-  if (!cortes.length) s += '<div class="vacio">No hay cortes en este mes.</div>';
-  else {
-    s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Cajera</th><th class="num">Efectivo</th><th class="num">Salidas</th><th class="num">Total corte</th><th class="num">Sistema</th><th class="num">Diferencia</th><th class="num">Trapos</th><th>Estado</th></tr>';
-    for (i = 0; i < cortes.length; i++) {
-      c = cortes[i]; dif = num(c.diferencia); ok = !(c.pendientes || []).length;
-      // El folio es un boton sin data-act propio: Enter o espacio dan un click que sube a la fila (teclado, C-16).
-      // (266) Un corte anulado sigue en la lista, marcado: ni "cuadra" ni "pendientes".
-      s += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchCorte", c.folio) + '><td><button type="button" class="enlace" title="Ver el detalle del corte"><b>' + cchF4(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
-           '</td><td class="num">' + cchP(c.salidas) + '</td><td class="num">' + cchP(c.total_corte) + '</td><td class="num">' + cchP(c.sistema) + '</td><td class="num">' + (dif ? cchSigno(dif) : "$0") +
-           '</td><td class="num">' + cchP(c.trapos) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
-    }
-    s += "</table></div>";
-  }
-  s += "</div>";
+  s += cchCortesHTML(cortes, "No hay cortes en este mes.");
 
   // (289) La lista de vales se fue a su propia pestaña, Vales (con filtros y corregir).
   if (tiene("vales")) s += '<div class="aviso azul" style="margin-top:14px">La lista de vales ahora vive en su propia pestaña. <button type="button" class="enlace" ' + act("ir", { n: "vales" }) + ">Ver los vales →</button></div>";
@@ -5036,7 +5042,8 @@ function cchCorte(folio) {
   s += cchLinea("Trapos", h(c.trapos_vendidos == null ? "—" : c.trapos_vendidos) + " vendidos · quedan " + h(c.trapos_quedan == null ? "—" : c.trapos_quedan));
   // (266) un corte anulado ya no tiene nada en la caja fuerte: no se pinta como si lo tuviera
   s += cchLinea("A la caja fuerte", c.cancelado ? "nada (anulado)" : cchCorteDeposito(c));
-  s += '</dl><div class="pie">' + (c.cancelado ? "" : '<button type="button" class="peligro suave" ' + act("cchCorteAnular", c.folio) + ">Anular este corte…</button>") +
+  // (290) Anular saca dinero de la caja fuerte: solo lo ofrece a quien tiene Caja chica (la ruta tampoco lo deja).
+  s += '</dl><div class="pie">' + (c.cancelado || !tiene("cajachica") ? "" : '<button type="button" class="peligro suave" ' + act("cchCorteAnular", c.folio) + ">Anular este corte…</button>") +
        '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
   cchAbrir(s, "cch-cerrar");
 }
@@ -5316,6 +5323,7 @@ function cchValeCancelarGuardar() {
 // asistente y el gerente. La lista y la regla de corregir viven en la base
 // (vales_del_rango, vale_corregir): aquí sólo se pinta, se filtra y se manda.
 // El detalle de un vale (fotos, nómina, cancelar) es el de Caja chica (cchValeVer).
+// (290) Debajo van los cortes de caja del mismo rango: el mismo recuadro de Caja chica.
 // ---------------------------------------------------------------------
 var VAL = { d: null, clave: "", filtro: "todo", q: "", fresco: false, folio: null, previa: null, modal: 0 };
 var VAL_RANGO = null;
@@ -5340,7 +5348,7 @@ function vVales(v, pinta) {
 }
 function valControles(v) {
   var presets = [["mes", "Este mes"], ["ant", "Mes pasado"], ["7", "Últimos 7 días"], ["30", "Últimos 30 días"], ["hoy", "Hoy"]], i;
-  var s = '<div class="fila entre"><div><h1>Vales</h1><div class="muted">Todos los vales que suben las cajeras. Toca uno para ver su foto y sus datos, y para corregirlo si se subió mal.</div></div>' +
+  var s = '<div class="fila entre"><div><h1>Vales</h1><div class="muted">Todos los vales que suben las cajeras. Toca uno para ver su foto y sus datos, y para corregirlo si se subió mal. Abajo están los cortes de caja de esas fechas.</div></div>' +
           (tiene("cajera") ? '<a href="vales.html" target="_blank" rel="noopener">Abrir la página de las cajeras ↗</a>' : "") + "</div>";
   s += '<div class="card"><div class="rango">' + rangoHTML("val", v, RANGO_MAX.val) + '<div class="presets">';
   for (i = 0; i < presets.length; i++) s += '<button type="button" class="chico ' + (v.preset === presets[i][0] ? "on" : "") + '" ' + act("valPreset", presets[i][0]) + ">" + presets[i][1] + "</button>";
@@ -5413,7 +5421,8 @@ function valHTML(v, d) {
   s += '<div class="card"><div class="fila entre" style="flex-wrap:wrap;gap:8px"><div class="chips">';
   for (i = 0; i < VAL_FILTROS.length; i++) s += '<button type="button" class="chico ' + (VAL.filtro === VAL_FILTROS[i][0] ? "on" : "") + '" ' + act("valFiltro", VAL_FILTROS[i][0]) + ">" + VAL_FILTROS[i][1] + "</button>";
   s += '</div><input type="search" id="val-q" placeholder="Buscar folio, empleado, concepto o quién lo subió" style="min-width:280px" value="' + h(VAL.q) + '" ' + on("input", "valBuscar") + "></div>";
-  return s + '<div id="val-tabla" style="margin-top:10px">' + valTabla(d.vales || []) + "</div></div>";
+  return s + '<div id="val-tabla" style="margin-top:10px">' + valTabla(d.vales || []) + "</div></div>" +
+         cchCortesHTML(d.cortes || [], "No hay cortes en esas fechas.");   // 290: el mismo recuadro de Caja chica, con el rango de aquí
 }
 
 // --- Corregir un vale: dos pasos. "Ver qué cambia" manda la vista previa (la misma regla,
