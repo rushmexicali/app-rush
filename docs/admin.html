@@ -493,7 +493,7 @@ function cargarCredenciales() {
 }
 // Que pestañas tiene este usuario, y cual es la primera (donde abre). El
 // orden es el de la barra; abre en Pendientes si la tiene.
-var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"], ["qr", "QR"], ["nomina", "Nómina"], ["cajachica", "Caja chica"]];
+var TABS_TODAS = [["bandeja", "Pendientes"], ["operacion", "Operación"], ["clientes", "Clientes"], ["trabajadores", "Trabajadores"], ["tickets", "Tickets"], ["flotillas", "Flotillas"], ["caja", "Caja"], ["supervisores", "Supervisores"], ["comisiones", "Comisiones"], ["bitacora", "Bitácora"], ["facturacion", "Facturación"], ["usuarios", "Usuarios"], ["qr", "QR"], ["nomina", "Nómina"], ["cajachica", "Caja chica"], ["vales", "Vales"]];
 function tiene(p) { for (var i = 0; i < PESTANAS.length; i++) if (PESTANAS[i] === p) return true; return false; }
 function primeraPestana() { for (var i = 0; i < TABS_TODAS.length; i++) if (tiene(TABS_TODAS[i][0])) return TABS_TODAS[i][0]; return "bandeja"; }
 // La pestaña a la que pertenece una vista (las vistas interiores cuelgan de su pestaña).
@@ -588,7 +588,7 @@ function render() {
   TOKEN++;
   var t = TOKEN, v = VISTA;
   var V = { bandeja: vBandeja, clientes: vClientes, ficha: vFicha, fusionar: vFundir, agregar: vAgregar, caja: vCaja, supervisores: vSupervisores, comisiones: vComisiones, bitacora: vBitacora, facturacion: vFacturacion,
-            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios, qr: vQR, qrcodigo: vQRCodigo, qrcomparar: vQRComparar, nomina: vNomina, cajachica: vCajaChica };
+            operacion: vOperacion, trabajadores: vTrabajadores, trabajador: vTrabajador, tickets: vTickets, flotillas: vFlotillas, placas: vPlacas, placa: vPlaca, usuarios: vUsuarios, qr: vQR, qrcodigo: vQRCodigo, qrcomparar: vQRComparar, nomina: vNomina, cajachica: vCajaChica, vales: vVales };
   V[v.n](v, function (html2) {
     if (t !== TOKEN) return;   // llego tarde: ya se pinto otra vista
     $("#vista").innerHTML = html2;
@@ -1380,7 +1380,7 @@ function rangoAplicar(pref, maxDias) {
 // Facturacion 366 (241: son pocas filas y el dueno revisa meses completos).
 // Operacion y Trabajadores 120 (243, como reporte_del_rango y secadores_del_rango
 // lo exigen); Flotillas 366 (un estado de cuenta puede abarcar el año).
-var RANGO_MAX = { caja: 120, sup: 120, fac: 366, op: 120, trab: 120, flo: 366 };
+var RANGO_MAX = { caja: 120, sup: 120, fac: 366, op: 120, trab: 120, flo: 366, val: 366 };   // val: la pestaña Vales (289), como vales_del_rango
 function cajaAplicar() { rangoAplicar("caja", RANGO_MAX.caja); }
 function opAplicar() { rangoAplicar("op", RANGO_MAX.op); }
 function trabAplicar() { rangoAplicar("trab", RANGO_MAX.trab); }
@@ -4811,7 +4811,7 @@ function cchCat(c) { c = String(c || "otro"); return c.charAt(0).toUpperCase() +
 function cchDeQue(v) { return v.tipo === "adelanto" || v.tipo === "prestamo" ? (v.persona || "—") : cchCat(v.categoria) + (v.concepto ? " · " + v.concepto : ""); }
 function cchSigno(n, usd) { n = num(n); if (!n) return ""; return (n < 0 ? "−" : "+") + (usd ? "US$" + Math.abs(n) : cchP(Math.abs(n))); }
 function cchDos(n) { return num(n).toFixed(2); }
-function cchVale(folio) { var l = (CCH.d && CCH.d.vales) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
+function cchVale(folio) { var l = (VISTA && VISTA.n === "vales" ? VAL.d && VAL.d.vales : CCH.d && CCH.d.vales) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
 function cchCorteDe(folio) { var l = (CCH.d && CCH.d.cortes) || [], i; for (i = 0; i < l.length; i++) if (l[i].folio === folio) return l[i]; return null; }
 // (266) Todo modal de Caja chica se abre por aqui. Deja la MARCA de este modal en ACC (cerrar() la
 // borra): con ella cchMandar sabe, cuando la respuesta llega, si el modal que mando sigue siendo el
@@ -4886,11 +4886,11 @@ function cchHTML(v, d) {
        '<button type="button" class="chico" ' + act("cchConteo") + ">Contar la caja fuerte</button></div>";
 
   // El mes de las listas.
-  s += '<div class="card"><div class="fila entre"><div class="fila">' +
+  s += '<div class="card" style="margin-top:14px"><div class="fila entre"><div class="fila">' +
        '<button type="button" class="chico" ' + act("cchMes", ant) + ">‹ " + h(mesTxt(ant)) + "</button>" +
        '<b style="font-size:18px;text-transform:capitalize">' + h(mesTxt(v.mes)) + "</b>" +
        (v.mes < hoy ? '<button type="button" class="chico" ' + act("cchMes", sig) + ">" + h(mesTxt(sig)) + " ›</button>" : "") +
-       '</div><span class="muted chico-t">Cortes y vales de este mes</span></div></div>';
+       '</div><span class="muted chico-t">Cortes de este mes</span></div></div>';
 
   // Cortes
   s += '<div class="card" style="margin-top:14px"><h2>Cortes de caja <span class="mini">— uno por turno; toca uno para ver su detalle</span></h2>';
@@ -4909,33 +4909,8 @@ function cchHTML(v, d) {
   }
   s += "</div>";
 
-  // Vales
-  s += '<div class="card" style="margin-top:14px"><h2>Vales <span class="mini">— toca uno para ver su foto y sus datos</span></h2><div class="chips" style="margin-bottom:8px">';
-  x = [["todo", "Todos"], ["nomina", "Adelantos y préstamos"], ["gasto", "Gastos y compras"]];
-  for (i = 0; i < x.length; i++) s += '<button type="button" class="chico ' + (CCH.filtro === x[i][0] ? "on" : "") + '" ' + act("cchFiltro", x[i][0]) + ">" + x[i][1] + "</button>";
-  s += "</div>";
-  x = "";
-  for (i = 0; i < vales.length; i++) {
-    c = vales[i]; nomina = c.tipo === "adelanto" || c.tipo === "prestamo";
-    if (CCH.filtro === "nomina" && !nomina) continue;
-    if (CCH.filtro === "gasto" && nomina) continue;
-    if (c.cancelado) estado = '<span class="chip rojo">Cancelado</span>';
-    // (266, A8) en_nomina = el adelanto EXISTE hoy en la nomina; fuera_de_nomina = entro y alguien lo quito alla.
-    else if (nomina) estado = c.fuera_de_nomina ? '<span class="chip rojo">ya no está en la nómina</span>'
-                            : c.en_nomina ? '<span class="chip verde">En la nómina</span>' + (cchOtroMonto(c) ? ' <span class="chip ambar">en nómina por ' + cchP(c.adelanto_monto) + "</span>" : "")
-                            : '<span class="chip rojo">No entró a la nómina</span>';
-    else estado = '<span class="chip">' + (c.tipo === "gasto" ? "Gasto" : "Otro") + "</span>";
-    if (!c.cancelado && c.pasa_tope) estado += ' <span class="chip ambar">pasa del tope</span>';
-    if (!c.cancelado && (c.firma_recibe === false || c.firma_autoriza === false)) estado += ' <span class="chip ambar">sin firma</span>';
-    estado += cchSinFoto(c);
-    if (c.evidencia) estado += ' <span class="chip">con evidencia</span>';   // (281) trae la foto de lo que se compró
-    if (c.ticket) estado += ' <span class="chip">con ticket</span>';   // (284) trae la foto del ticket de compra
-    x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + '><td><button type="button" class="enlace" title="Ver el vale"><b>' + h(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
-         '</td><td class="num">' + cchP(c.monto) + "</td><td>" + h(c.subio) + "</td><td>" + (c.corte ? cchF4(c.corte) : '<span class="chip">sin corte</span>') + "</td><td>" + estado + "</td></tr>";
-  }
-  if (!x) s += '<div class="vacio">' + (vales.length ? "Ninguno con ese filtro." : "No hay vales en este mes.") + "</div>";
-  else s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Qué es</th><th>De quién o de qué</th><th class="num">Monto</th><th>Subió</th><th>Corte</th><th>Quedó</th></tr>' + x + "</table></div>";
-  s += "</div>";
+  // (289) La lista de vales se fue a su propia pestaña, Vales (con filtros y corregir).
+  if (tiene("vales")) s += '<div class="aviso azul" style="margin-top:14px">La lista de vales ahora vive en su propia pestaña. <button type="button" class="enlace" ' + act("ir", { n: "vales" }) + ">Ver los vales →</button></div>";
 
   // Folios que faltan, y los gastos del mes
   s += '<div class="grid2" style="margin-top:14px"><div class="card"><h2>Folios que faltan <span class="mini">— de toda la serie, no sólo de este mes</span></h2>';
@@ -5025,7 +5000,12 @@ function cchValeVer(folio) {
   if (v.firma_recibe === false || v.firma_autoriza === false) s += cchLinea("Firmas", (v.firma_recibe === false ? "falta la de quien recibe" : "") + (v.firma_recibe === false && v.firma_autoriza === false ? " · " : "") + (v.firma_autoriza === false ? "falta la de quien autoriza" : ""));
   if (v.pasa_tope) s += cchLinea("Tope semanal", "pasa del tope de adelantos (caso especial)");
   if (v.cancelado) s += cchLinea("Cancelado", h(v.cancelado_por || "") + (v.cancelado_nota ? " · " + h(v.cancelado_nota) : ""));
+  // (289) Las correcciones hechas desde la pestaña Vales, de la más vieja a la más nueva.
+  for (var k = 0; k < (v.correcciones || []).length; k++)
+    s += cchLinea(k ? "" : "Corregido", h(v.correcciones[k].cambios) + ' <span class="muted chico-t">· ' + h(v.correcciones[k].quien) + " · " + h(fmtFecha(v.correcciones[k].en, true)) +
+                  (v.correcciones[k].motivo ? " · " + h(v.correcciones[k].motivo) : "") + "</span>");
   s += '</dl><div class="pie">' + (v.cancelado ? "" : '<button type="button" class="peligro suave" ' + act("cchValeCancelar", v.folio) + ">Cancelar este vale…</button>") +
+       (!v.cancelado && VISTA && VISTA.n === "vales" ? '<button type="button" ' + act("valCorregir", v.folio) + ">Corregir…</button>" : "") +
        '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
   cchAbrir(s, "cch-cerrar");
 }
@@ -5086,7 +5066,7 @@ function cchNumero(id) {   // lo tecleado en una casilla: numero >= 0, null si e
 }
 function cchErr(t) { var el = document.getElementById("cch-err"); if (el) { el.hidden = !t; el.textContent = t || ""; } else if (t) toast(t); }
 // La pestaña se vuelve a pedir, pero solo si es la que esta a la vista (no se repinta otra pestaña).
-function cchRefrescar() { CCH.fresco = false; if (VISTA && VISTA.n === "cajachica") render(); }
+function cchRefrescar() { CCH.fresco = false; VAL.fresco = false; if (VISTA && (VISTA.n === "cajachica" || VISTA.n === "vales")) render(); }
 // (C-11) `cfg` es la marca del modal que mando (la deja cchAbrir en ACC). Si al llegar la respuesta
 // ese modal ya no es el que esta a la vista (se cancelo, o se abrio otro), NO se cierra el que haya
 // ni se pinta el rechazo dentro de el: se avisa con el toast y se refresca la pestaña.
@@ -5324,6 +5304,206 @@ function cchValeCancelarGuardar() {
 // FIN CAJA CHICA
 
 // ---------------------------------------------------------------------
+// VALES (289, 11/dic/2026): todos los vales, con el rango de días de siempre, y
+// que se puedan CORREGIR. Salió de Caja chica a pedido del dueño; la ven él, la
+// asistente y el gerente. La lista y la regla de corregir viven en la base
+// (vales_del_rango, vale_corregir): aquí sólo se pinta, se filtra y se manda.
+// El detalle de un vale (fotos, nómina, cancelar) es el de Caja chica (cchValeVer).
+// ---------------------------------------------------------------------
+var VAL = { d: null, clave: "", filtro: "todo", q: "", fresco: false, folio: null, previa: null, modal: 0 };
+var VAL_RANGO = null;
+var VAL_FILTROS = [["todo", "Todos"], ["nomina", "Adelantos y préstamos"], ["gasto", "Gastos y compras"], ["otro", "Otros"], ["corregidos", "Corregidos"], ["cancelados", "Cancelados"]];
+function vVales(v, pinta) {
+  if (!esFecha(v.desde) || !esFecha(v.hasta)) {
+    if (VAL_RANGO) { v.desde = VAL_RANGO.desde; v.hasta = VAL_RANGO.hasta; v.preset = VAL_RANGO.preset; }
+    else { var hoy = hoyLocal(); v.hasta = hoy; v.desde = hoy.slice(0, 8) + "01"; v.preset = "mes"; }
+  }
+  VAL_RANGO = { desde: v.desde, hasta: v.hasta, preset: v.preset };
+  var clave = v.desde + "|" + v.hasta, token = TOKEN;
+  // Un filtro o un modal que se cierra repinta de lo que ya se tiene, sin volver a consultar.
+  if (VAL.fresco && VAL.d && VAL.clave === clave) { VAL.fresco = false; pinta(valHTML(v, VAL.d)); return; }
+  VAL.fresco = false;
+  pinta(valControles(v) + cargando());
+  pedirJSON("/vales?desde=" + encodeURIComponent(v.desde) + "&hasta=" + encodeURIComponent(v.hasta)).then(function (d) {
+    if (token !== TOKEN) return;
+    if (!d || !Array.isArray(d.vales)) { pinta(valControles(v) + errorHTML("La respuesta no trae los vales.")); return; }
+    VAL.d = d; VAL.clave = clave;
+    pinta(valHTML(v, d));
+  }, function (e) { if (token !== TOKEN) return; if (e.message !== "codigo") pinta(valControles(v) + errorHTML(e)); });
+}
+function valControles(v) {
+  var presets = [["mes", "Este mes"], ["ant", "Mes pasado"], ["7", "Últimos 7 días"], ["30", "Últimos 30 días"], ["hoy", "Hoy"]], i;
+  var s = '<div class="fila entre"><div><h1>Vales</h1><div class="muted">Todos los vales que suben las cajeras. Toca uno para ver su foto y sus datos, y para corregirlo si se subió mal.</div></div>' +
+          (tiene("cajera") ? '<a href="vales.html" target="_blank" rel="noopener">Abrir la página de las cajeras ↗</a>' : "") + "</div>";
+  s += '<div class="card"><div class="rango">' + rangoHTML("val", v, RANGO_MAX.val) + '<div class="presets">';
+  for (i = 0; i < presets.length; i++) s += '<button type="button" class="chico ' + (v.preset === presets[i][0] ? "on" : "") + '" ' + act("valPreset", presets[i][0]) + ">" + presets[i][1] + "</button>";
+  return s + "</div></div></div>";
+}
+function valAplicar() { rangoAplicar("val", RANGO_MAX.val); }
+function valPreset(k) {
+  var hoy = hoyLocal(), primero = hoy.slice(0, 8) + "01";
+  if (k === "mes") { VISTA.desde = primero; VISTA.hasta = hoy; }
+  if (k === "ant") { VISTA.hasta = sumarDias(primero, -1); VISTA.desde = VISTA.hasta.slice(0, 8) + "01"; }
+  if (k === "7") { VISTA.desde = sumarDias(hoy, -6); VISTA.hasta = hoy; }
+  if (k === "30") { VISTA.desde = sumarDias(hoy, -29); VISTA.hasta = hoy; }
+  if (k === "hoy") { VISTA.desde = hoy; VISTA.hasta = hoy; }
+  VISTA.preset = k; render();
+}
+function valFiltro(f) { VAL.filtro = f; VAL.fresco = true; render(); }
+// El buscador sólo repinta la tabla: repintar la vista le quitaría el foco a la casilla.
+function valBuscar(x) {
+  VAL.q = String(x == null ? "" : x);
+  var el = document.getElementById("val-tabla");
+  if (el && VAL.d) el.innerHTML = valTabla(VAL.d.vales || []);
+}
+function valPasa(c) {
+  var f = VAL.filtro, nomina = c.tipo === "adelanto" || c.tipo === "prestamo", q, txt;
+  if (f === "cancelados") { if (!c.cancelado) return false; }
+  else if (f === "corregidos") { if (!(c.correcciones || []).length) return false; }
+  else if (f === "nomina") { if (!nomina) return false; }
+  else if (f === "gasto") { if (c.tipo !== "gasto") return false; }
+  else if (f === "otro") { if (c.tipo !== "otro") return false; }
+  q = recortar(VAL.q).toLowerCase();
+  if (!q) return true;
+  txt = (String(c.folio) + " " + cchF4(c.folio) + " " + (c.persona || "") + " " + (c.concepto || "") + " " + (c.categoria || "") + " " + (c.subio || "") + " " + cchTipo(c.tipo)).toLowerCase();
+  return txt.indexOf(q) >= 0;
+}
+function valEstado(c) {
+  var nomina = c.tipo === "adelanto" || c.tipo === "prestamo", estado;
+  if (c.cancelado) estado = '<span class="chip rojo">Cancelado</span>';
+  else if (nomina) estado = c.fuera_de_nomina ? '<span class="chip rojo">ya no está en la nómina</span>'
+                          : c.en_nomina ? '<span class="chip verde">En la nómina</span>' + (cchOtroMonto(c) ? ' <span class="chip ambar">en nómina por ' + cchP(c.adelanto_monto) + "</span>" : "")
+                          : '<span class="chip rojo">No entró a la nómina</span>';
+  else estado = '<span class="chip">' + (c.tipo === "gasto" ? "Gasto" : "Otro") + "</span>";
+  if (!c.cancelado && c.pasa_tope) estado += ' <span class="chip ambar">pasa del tope</span>';
+  if (!c.cancelado && (c.firma_recibe === false || c.firma_autoriza === false)) estado += ' <span class="chip ambar">sin firma</span>';
+  if ((c.correcciones || []).length) estado += ' <span class="chip">corregido</span>';
+  estado += cchSinFoto(c);
+  if (c.evidencia) estado += ' <span class="chip">con evidencia</span>';
+  if (c.ticket) estado += ' <span class="chip">con ticket</span>';
+  return estado;
+}
+function valTabla(vales) {
+  var x = "", i, c, n = 0;
+  for (i = 0; i < vales.length; i++) {
+    c = vales[i];
+    if (!valPasa(c)) continue;
+    n++;
+    x += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchValeVer", c.folio) + '><td><button type="button" class="enlace" title="Ver el vale"><b>' + h(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + cchTipo(c.tipo) + "</td><td>" + h(cchDeQue(c)) +
+         '</td><td class="num">' + cchP(c.monto) + "</td><td>" + h(c.subio) + "</td><td>" + (c.corte ? cchF4(c.corte) : '<span class="chip">sin corte</span>') + "</td><td>" + valEstado(c) + "</td></tr>";
+  }
+  if (!n) return '<div class="vacio">' + (vales.length ? "Ninguno con ese filtro." : "No hay vales en esas fechas.") + "</div>";
+  return '<div class="muted chico-t" style="margin-bottom:6px">' + pl(n, "vale", "vales") + '</div><div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Qué es</th><th>De quién o de qué</th><th class="num">Monto</th><th>Subió</th><th>Corte</th><th>Quedó</th></tr>' + x + "</table></div>";
+}
+function valHTML(v, d) {
+  var R = d.resumen || {}, s = valControles(v), i;
+  s += '<div class="tiles">' +
+    '<div class="tile"><div class="v">' + cchP(R.total) + '</div><div class="r">salidas · ' + pl(num(R.n), "vale", "vales") + " sin contar los cancelados</div></div>" +
+    '<div class="tile"><div class="v">' + cchP(R.adelantos) + '</div><div class="r">adelantos y préstamos · ' + h(num(R.n_adelantos)) + "</div></div>" +
+    '<div class="tile"><div class="v">' + cchP(R.gastos) + '</div><div class="r">gastos y compras · ' + h(num(R.n_gastos)) + "</div></div>" +
+    '<div class="tile"><div class="v">' + cchP(R.otros) + '</div><div class="r">otros · ' + h(num(R.n_otros)) + "</div></div>" +
+    '<div class="tile"><div class="v">' + h(num(R.cancelados)) + '</div><div class="r">cancelados</div></div></div>';
+  s += '<div class="card"><div class="fila entre" style="flex-wrap:wrap;gap:8px"><div class="chips">';
+  for (i = 0; i < VAL_FILTROS.length; i++) s += '<button type="button" class="chico ' + (VAL.filtro === VAL_FILTROS[i][0] ? "on" : "") + '" ' + act("valFiltro", VAL_FILTROS[i][0]) + ">" + VAL_FILTROS[i][1] + "</button>";
+  s += '</div><input type="search" id="val-q" placeholder="Buscar folio, empleado, concepto o quién lo subió" style="min-width:280px" value="' + h(VAL.q) + '" ' + on("input", "valBuscar") + "></div>";
+  return s + '<div id="val-tabla" style="margin-top:10px">' + valTabla(d.vales || []) + "</div></div>";
+}
+
+// --- Corregir un vale: dos pasos. "Ver qué cambia" manda la vista previa (la misma regla,
+// sin escribir) y dice lo que arrastra en la nómina y el corte; "Confirmar" la manda de
+// verdad. Tocar cualquier casilla regresa al primer paso.
+function valCorregir(folio) {
+  var v = cchVale(folio), per = (VAL.d && VAL.d.personas) || [], s, i, nomina, tipos = [["adelanto", "Adelanto de nómina"], ["prestamo", "Préstamo"], ["gasto", "Gasto o compra"], ["otro", "Otro"]];
+  if (!v || v.cancelado) return;
+  nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
+  VAL.folio = folio; VAL.previa = null;
+  s = "<h2>Corregir el vale " + h(v.folio) + "</h2>" +
+      '<div class="muted chico-t">Cambia sólo lo que está mal. Antes de guardar se muestra qué cambia y qué arrastra (la nómina, el corte). La foto del vale no cambia.</div>' +
+      '<div class="nom-form"><div class="campo"><label for="val-tipo">Qué es</label><select id="val-tipo" ' + on("change", "valTipoCambio") + ">";
+  for (i = 0; i < tipos.length; i++) s += '<option value="' + tipos[i][0] + '"' + (v.tipo === tipos[i][0] ? " selected" : "") + ">" + tipos[i][1] + "</option>";
+  s += '</select></div><div class="campo"><label for="val-monto">Monto</label><input id="val-monto" type="text" inputmode="decimal" value="' + h(num(v.monto)) + '" ' + on("input", "valCorrSucio") + "></div>" +
+       '<div class="campo"><label for="val-fecha">Fecha del vale</label><input id="val-fecha" type="date" max="' + hoyLocal() + '" value="' + h(v.fecha) + '" ' + on("change", "valCorrSucio") + "></div></div>";
+  s += '<div id="val-nomina"' + (nomina ? "" : " hidden") + '><div class="campo"><label for="val-persona">Empleado</label><select id="val-persona" ' + on("change", "valCorrSucio") + '><option value="">— escoge —</option>';
+  for (i = 0; i < per.length; i++) s += '<option value="' + h(per[i].id) + '"' + (String(per[i].id) === String(v.persona_id) ? " selected" : "") + ">" + h(per[i].nombre) + "</option>";
+  s += "</select></div></div>";
+  s += '<div id="val-gasto"' + (nomina ? " hidden" : "") + '><div class="nom-form"><div class="campo"><label for="val-cat">Categoría</label><select id="val-cat" ' + on("change", "valCorrSucio") + ">" +
+       '<option value="insumos"' + (v.categoria === "insumos" ? " selected" : "") + ">Insumos</option>" +
+       '<option value="refacciones"' + (v.categoria === "refacciones" ? " selected" : "") + ">Refacciones</option>" +
+       '<option value="otro"' + (v.categoria !== "insumos" && v.categoria !== "refacciones" ? " selected" : "") + ">Otro</option></select></div>" +
+       '<div class="campo" style="flex:1"><label for="val-con">Qué se compró o pagó</label><input id="val-con" type="text" maxlength="300" value="' + h(v.concepto || "") + '" ' + on("input", "valCorrSucio") + "></div></div></div>";
+  s += '<div class="campo"><label for="val-motivo">Por qué se corrige (opcional)</label><input id="val-motivo" type="text" maxlength="300" placeholder="Se leyó mal el monto, la cajera se equivocó…"></div>' +
+       '<div id="val-previa"></div>' +
+       '<div id="cch-err" class="aviso rojo" hidden></div><div class="pie"><button type="button" ' + act("cerrar") + '>Cancelar</button><button type="button" id="cch-ok" class="primario" ' + act("valCorregirMandar") + ">Ver qué cambia</button></div>";
+  cchAbrir(s, "val-monto");
+}
+function valTipoCambio() {
+  var t = document.getElementById("val-tipo"), nomina = !!t && (t.value === "adelanto" || t.value === "prestamo");
+  var a = document.getElementById("val-nomina"), b = document.getElementById("val-gasto");
+  if (a) a.hidden = !nomina;
+  if (b) b.hidden = nomina;
+  valCorrSucio();
+}
+// Cualquier cambio en una casilla regresa al primer paso: la vista previa ya no vale.
+function valCorrSucio() {
+  VAL.previa = null;
+  var p = document.getElementById("val-previa"), b = document.getElementById("cch-ok");
+  if (p) p.innerHTML = "";
+  if (b) b.textContent = "Ver qué cambia";
+}
+// Lo que cambió respecto al vale: sólo eso viaja. null y aviso si algo no sirve.
+function valCambios() {
+  var v = cchVale(VAL.folio), c = {}, val = function (id) { var el = document.getElementById(id); return el ? el.value : ""; };
+  var tipo = val("val-tipo"), monto = cchNumero("val-monto"), fecha = val("val-fecha"), nomina = tipo === "adelanto" || tipo === "prestamo";
+  if (!v) return null;
+  if (monto === null || isNaN(monto) || monto <= 0) { cchErr("Escribe el monto con números"); return null; }
+  if (!esFecha(fecha)) { cchErr("Escoge la fecha del vale"); return null; }
+  if (Math.abs(monto - num(v.monto)) > 0.004) c.monto = Math.round(monto * 100) / 100;
+  if (fecha !== v.fecha) c.fecha = fecha;
+  if (tipo !== v.tipo) c.tipo = tipo;
+  if (nomina) {
+    if (!val("val-persona")) { cchErr("Escoge de qué empleado es"); return null; }
+    if (String(val("val-persona")) !== String(v.persona_id) || c.tipo) c.persona = Number(val("val-persona"));
+  } else {
+    if (val("val-cat") !== (v.categoria || "otro") || c.tipo) c.categoria = val("val-cat");
+    if (recortar(val("val-con")) !== recortar(v.concepto || "") || c.tipo) c.concepto = recortar(val("val-con"));
+  }
+  return c;
+}
+function valCorregirMandar() {
+  var c = valCambios(), mot = document.getElementById("val-motivo"), cuerpo, firma, cfg = ACC, b = document.getElementById("cch-ok"), mi;
+  if (!c) return;
+  cuerpo = { folio: VAL.folio, cambios: c, motivo: mot ? recortar(mot.value) : "" };
+  firma = JSON.stringify(c);
+  if (VAL.previa === firma) {   // segundo paso: ya se vio qué cambia
+    cchMandar("/vale-corregir", cuerpo, "Vale corregido");
+    return;
+  }
+  cuerpo.ensayo = true;
+  mi = ++VAL.modal;
+  if (b) b.disabled = true;
+  cchErr("");
+  accion("/vale-corregir", cuerpo).then(function (d) {
+    if (b) b.disabled = false;
+    if (mi !== VAL.modal || ACC !== cfg) return;   // ya se cerró o se abrió otro
+    if (!d || d.ok === false) { cchErr((d && d.error) || "No se pudo revisar"); return; }
+    var p = document.getElementById("val-previa"), s = '<div class="aviso azul"><b>Va a cambiar:</b><ul style="margin:4px 0 0 18px">', i;
+    for (i = 0; i < (d.cambios || []).length; i++) s += "<li>" + h(d.cambios[i]) + "</li>";
+    s += "</ul>";
+    for (i = 0; i < (d.efectos || []).length; i++) s += '<div style="margin-top:6px">' + h(d.efectos[i]) + "</div>";
+    s += '<div class="chico-t" style="margin-top:6px">El grupo de Telegram recibe un aviso de la corrección.</div></div>';
+    if (p) p.innerHTML = s;
+    VAL.previa = firma;
+    if (b) b.textContent = "Confirmar la corrección";
+  }, function (e) {
+    if (b) b.disabled = false;
+    if (e && e.message === "codigo") return;
+    if (mi === VAL.modal && ACC === cfg) cchErr("No se pudo revisar: " + (e && e.message ? e.message : "sin conexión"));
+  });
+}
+// FIN VALES
+
+
+// ---------------------------------------------------------------------
 // DESPACHO DE ACCIONES Y ARRANQUE
 // ---------------------------------------------------------------------
 var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAccion: confirmarAccion, confirmarSimple: confirmarSimple, previaRetrasada: previaRetrasada,
@@ -5359,6 +5539,8 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar,
   nomSalProgramar: nomSalProgramar, nomSalTecla: nomSalTecla, nomSalQuitar: nomSalQuitar, finCampo: finCampo, finCarta: finCarta, finLimpiar: finLimpiar,   // 269 y 270
   // Caja chica (262)
+  // (289) La pestaña Vales
+  valAplicar: valAplicar, valPreset: valPreset, valFiltro: valFiltro, valBuscar: valBuscar, valCorregir: valCorregir, valTipoCambio: valTipoCambio, valCorrSucio: valCorrSucio, valCorregirMandar: valCorregirMandar,
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
   cchNominaPagada: cchNominaPagada, cchNominaPagadaGuardar: cchNominaPagadaGuardar, cchNominaNoPagada: cchNominaNoPagada, cchNominaNoPagadaGuardar: cchNominaNoPagadaGuardar,
   cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
