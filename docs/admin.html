@@ -67,6 +67,8 @@
   header.barra { position:sticky; top:env(safe-area-inset-top,0px); z-index:5; background:var(--card); border-bottom:1px solid var(--borde); padding:10px 16px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
   .marca { font-weight:800; letter-spacing:.02em; }
   nav.tabs { display:flex; gap:4px; flex:1; flex-wrap:wrap; }
+  nav.tabs.aparte { flex:0 0 auto; }   /* Usuarios: fuera del menú, junto al nombre (11/dic/2026) */
+  nav.tabs.aparte:empty { display:none; }
   nav.tabs button { background:transparent; border-color:transparent; color:var(--muted); padding:8px 12px; }
   nav.tabs button.on { color:var(--fg); background:var(--card2); border-color:var(--borde); }
   nav.tabs .cuenta { display:inline-block; min-width:20px; padding:0 6px; border-radius:999px; background:var(--rojo); color:#fff; font-size:12px; margin-left:6px; }
@@ -335,6 +337,7 @@
   <header class="barra">
     <div class="marca">RUSH · Panel</div>
     <nav class="tabs" id="tabs"></nav>
+    <nav class="tabs aparte" id="tabs-aparte"></nav>
     <span class="yo" id="yo"></span>
     <button class="chico" id="salir" type="button">Salir</button>
   </header>
@@ -577,13 +580,17 @@ function render() {
   var tabs = [], ti;
   for (ti = 0; ti < TABS_TODAS.length; ti++) if (tiene(TABS_TODAS[ti][0])) tabs.push(TABS_TODAS[ti]);
   if (PESTANAS.length && !tiene(pestanaDeVista(VISTA.n))) { VISTA = { n: primeraPestana() }; NAV = []; }
-  var html = "";
+  var html = "", aparte = "";
   for (var i = 0; i < tabs.length; i++) {
     var n = tabs[i][0], on_ = pestanaDeVista(VISTA.n) === n;
-    html += '<button type="button" class="' + (on_ ? "on" : "") + '" ' + act("ir", { n: n }) + ">" + tabs[i][1] +
+    var boton = '<button type="button" class="' + (on_ ? "on" : "") + '" ' + act("ir", { n: n }) + ">" + tabs[i][1] +
             (n === "bandeja" && PENDIENTES_N ? '<span class="cuenta">' + PENDIENTES_N + "</span>" : "") + "</button>";
+    // (11/dic/2026, pedido del dueño) Usuarios no es parte del menú principal: va a la
+    // derecha, junto al nombre de quien entró.
+    if (n === "usuarios") aparte += boton; else html += boton;
   }
   $("#tabs").innerHTML = html;
+  if ($("#tabs-aparte")) $("#tabs-aparte").innerHTML = aparte;
   $("#yo").textContent = QUIEN_ETIQUETA;
   TOKEN++;
   var t = TOKEN, v = VISTA;
