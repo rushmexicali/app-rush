@@ -378,6 +378,37 @@ function achicar(archivo, lado, calidad, listo, mal) {
   };
   lector.readAsDataURL(archivo);
 }
+/* (288) Gira la foto para que el papel quede derecho. `arriba`: hacia donde quedo
+   la parte de arriba del papel en la foto, segun la lectura (derecha = la hoja
+   horizontal fotografiada con el telefono vertical, el caso de casi siempre). Si no
+   hay que girar, o algo falla, no hace nada: se queda la foto como se tomo. */
+function girarFoto(url, arriba, calidad, listo) {
+  var g = arriba === "derecha" ? -90 : arriba === "izquierda" ? 90 : arriba === "abajo" ? 180 : 0, img;
+  if (!g || !url) return;
+  img = new Image();
+  img.onload = function () {
+    var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, cv, cx, u = "";
+    try {
+      cv = document.createElement("canvas");
+      cv.width = g === 180 ? w : h; cv.height = g === 180 ? h : w;
+      cx = cv.getContext("2d");
+      cx.translate(cv.width / 2, cv.height / 2);
+      cx.rotate(g * Math.PI / 180);
+      cx.drawImage(img, -w / 2, -h / 2);
+      u = cv.toDataURL("image/jpeg", calidad);
+    } catch (e) { u = ""; }
+    if (u.indexOf("data:image/jpeg") === 0) listo(u);
+  };
+  img.src = url;
+}
+// Ya girada, la foto se ve derecha en la pantalla abierta y viaja al guardar.
+// Solo cambia la miniatura si la que esta en pantalla es la de esta misma foto.
+function fotoGirada(P, u, antes) {
+  var im = $("foto-papel");
+  if (P.foto !== antes) return;   // ya se tomo otra foto: esta llego tarde
+  P.foto = u; P.girada = true;
+  if (im && im.getAttribute("src") === antes) im.src = u;
+}
 function fotoElegida() {
   var c = $(FOTO_DE === "gal" ? "gal" : "cam"), a = c.files && c.files[0], para = FOTO_PARA;
   if (!a) return;
@@ -417,6 +448,7 @@ function leerVale(url, paraCorte) {
            empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
            foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evid: evid, tick: tick };
     olvidarBorradorVale();
+    (function (P) { girarFoto(url, d.arriba, 0.72, function (u) { fotoGirada(P, u, url); }); })(VA);
     fechaPorOmision(VA, VA.rev);
     VA.original = JSON.stringify(VA.vale);
     if (!VA.rev) revisarVale(); else confirmarVale();
@@ -592,7 +624,7 @@ function confirmarVale(misma) {
   var V = VA, v = V.vale, r = V.rev || {}, h, i, ops, nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
   misma = misma && EN === "vale";
   if (r.repetido) {
-    h = (V.foto ? '<img class="mini" alt="" src="' + V.foto + '">' : "") + '<div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
+    h = (V.foto ? '<img id="foto-papel" class="mini" alt="" src="' + V.foto + '">' : "") + '<div class="tit">Vale ' + esc(v.folio) + '</div><div class="aviso r"><b>Este vale ya está registrado.</b><br>' + esc(r.bloquea) + "</div>" +
         '<div class="caja"><div class="fila"><span class="et">¿Leí mal el folio?</span><input id="v-folio" class="num" inputmode="numeric" value="' + esc(v.folio) + '" onchange="cambioVale(\'folio\',this.value)"></div></div>' +
         '<button class="grande" onclick="entendido()">Entendido</button>';
     if (misma) repintar(h); else pant(h);
@@ -600,7 +632,7 @@ function confirmarVale(misma) {
     return;
   }
   // Un vale retomado tras recargar la pagina (281) ya no trae su foto en el telefono: esta en el servidor.
-  h = V.foto ? '<img class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "";
+  h = V.foto ? '<img id="foto-papel" class="mini" alt="" src="' + V.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "";
   h += '<div class="tit">' + (V.leido ? "¿Leí bien el vale?" : "Escribe los datos del vale") + "</div>";
   if (V.retomado) h += '<div class="aviso a">' + retomadoTxt(V) + "</div>";
   for (i = 0; i < V.notas.length; i++) h += '<div class="aviso a">' + esc(V.notas[i]) + "</div>";
@@ -709,7 +741,9 @@ function guardarVale() {
   cuerpo.corregido = !V.leido || JSON.stringify(V.vale) !== V.original;
   ENVIANDO = true; V.noGuardo = null;
   leyendo("Guardando el vale…", null);
-  llamar("/vale-guardar", { vale: cuerpo }).then(function (d) {
+  cuerpo = { vale: cuerpo };
+  if (V.girada && V.foto) cuerpo.foto_girada = V.foto.slice(V.foto.indexOf(",") + 1);   // (288)
+  llamar("/vale-guardar", cuerpo).then(function (d) {
     ENVIANDO = false;
     valeGuardado(V, d);
   }, function (e) {
@@ -755,6 +789,7 @@ function leerCorte(url) {
     CO = { corte: d.corte || {}, lectura: d.lectura || null, notas: d.notas || [], dudas: d.dudas || [], rev: d.revision || null,
            foto: url, abierto: !d.leido, leido: !!d.leido, inv: inv };
     if (!CO.corte.salidas) CO.corte.salidas = [];
+    (function (P) { girarFoto(url, d.arriba, 0.78, function (u) { fotoGirada(P, u, url); }); })(CO);
     guardarBorrador();
     if (!CO.rev) revisarCorte(); else pintarCorte();
   }, function (e) {
@@ -815,7 +850,7 @@ function corteAbajoHTML(C) {
 function pintarCorte(misma) {
   if (!CO) { inicio(); return; }
   var C = CO, c = C.corte, h, i, sal = c.salidas || [];
-  h = (C.foto ? '<img class="mini" alt="" src="' + C.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "");
+  h = (C.foto ? '<img id="foto-papel" class="mini" alt="" src="' + C.foto + '" onclick="this.className=this.className===\'mini\'?\'mini grande-foto\':\'mini\'">' : "");
   h += '<div class="tit" id="c-tit">' + corteTitHTML(C) + "</div>";
   if (C.retomado) h += '<div class="aviso a">Retomé el corte que dejaste a medias.</div>';
   for (i = 0; i < C.notas.length; i++) h += '<div class="aviso a">' + esc(C.notas[i]) + "</div>";
@@ -1019,7 +1054,9 @@ function guardarCorte(conInventario) {
   if (inv) cuerpo.inventario = inv;
   ENVIANDO = true; C.noGuardo = null;
   leyendo("Guardando el corte…", null);
-  llamar("/corte-guardar", { corte: cuerpo }).then(function (d) {
+  cuerpo = { corte: cuerpo };
+  if (C.girada && C.foto) cuerpo.foto_girada = C.foto.slice(C.foto.indexOf(",") + 1);   // (288)
+  llamar("/corte-guardar", cuerpo).then(function (d) {
     ENVIANDO = false;
     corteGuardado(d, false);
   }, function (e) {
