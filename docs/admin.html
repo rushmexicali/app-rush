@@ -5623,7 +5623,7 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$
 // Enter en una casilla de rango aplica (regla del 1/nov/2026). Va aparte del despacho porque
 // la casilla ya usa su unico data-on para el `change`.
 document.addEventListener("keydown", function (e) {
-  var t = e.target, m = t && t.id ? /^(caja|sup|fac|op|trab|flo)-(desde|hasta)$/.exec(t.id) : null;
+  var t = e.target, m = t && t.id ? /^(caja|sup|fac|op|trab|flo|val)-(desde|hasta)$/.exec(t.id) : null;
   if (m && e.key === "Enter") rangoEnter(m[1], m[2], e);
 });
 $("#modal-fondo").addEventListener("click", function (e) { if (e.target.id === "modal-fondo") cerrar(); });

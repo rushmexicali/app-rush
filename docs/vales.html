@@ -406,8 +406,20 @@ function girarFoto(url, arriba, calidad, listo) {
 function fotoGirada(P, u, antes) {
   var im = $("foto-papel");
   if (P.foto !== antes) return;   // ya se tomo otra foto: esta llego tarde
-  P.foto = u; P.girada = true;
+  P.foto = u; P.girada = true; P.giradaSubida = false;
+  subirGirada(P);
   if (im && im.getAttribute("src") === antes) im.src = u;
+}
+/* (295) La foto ya girada se SUBE en ese momento, no al guardar: entre la lectura y el
+   guardado la pagina puede recargarse (la camara para la evidencia, el inventario del
+   corte) y el borrador no guarda la foto; 4 de los primeros 13 papeles llegaron de lado
+   por eso. Si esta subida no sale, la foto girada viaja al guardar, como antes. */
+function subirGirada(P) {
+  var papel = P ? (P.vale || P.corte) : null, ruta = papel ? papel.foto_path : null, u = P ? P.foto : null;
+  if (!ruta || !u) return;
+  llamar("/foto-girada", { foto_path: ruta, imagen: u.slice(u.indexOf(",") + 1) }, 60).then(function (d) {
+    if (d && d.ok && P.foto === u) P.giradaSubida = true;
+  }, function () {});
 }
 function fotoElegida() {
   var c = $(FOTO_DE === "gal" ? "gal" : "cam"), a = c.files && c.files[0], para = FOTO_PARA;
@@ -808,7 +820,7 @@ function guardarVale() {
   ENVIANDO = true; V.noGuardo = null;
   leyendo("Guardando el vale…", null);
   cuerpo = { vale: cuerpo };
-  if (V.girada && V.foto) cuerpo.foto_girada = V.foto.slice(V.foto.indexOf(",") + 1);   // (288)
+  if (V.girada && V.foto && !V.giradaSubida) cuerpo.foto_girada = V.foto.slice(V.foto.indexOf(",") + 1);   // (288; 295: solo si no se subio ya)
   llamar("/vale-guardar", cuerpo).then(function (d) {
     ENVIANDO = false;
     valeGuardado(V, d);
@@ -1121,7 +1133,7 @@ function guardarCorte(conInventario) {
   ENVIANDO = true; C.noGuardo = null;
   leyendo("Guardando el corte…", null);
   cuerpo = { corte: cuerpo };
-  if (C.girada && C.foto) cuerpo.foto_girada = C.foto.slice(C.foto.indexOf(",") + 1);   // (288)
+  if (C.girada && C.foto && !C.giradaSubida) cuerpo.foto_girada = C.foto.slice(C.foto.indexOf(",") + 1);   // (288; 295: solo si no se subio ya)
   llamar("/corte-guardar", cuerpo).then(function (d) {
     ENVIANDO = false;
     corteGuardado(d, false);
@@ -1149,7 +1161,7 @@ function guardarCorte(conInventario) {
 
    NO recarga sola: a media captura se perderia el vale. Al tocar el aviso se
    guarda lo que este a medias (se retoma al volver a entrar) y se recarga. */
-var VER = { base: null, hay: false, revisando: false, cada: 5 * 60 * 1000 };
+var VER = { base: null, hay: false, revisando: false, cada: 5 * 60 * 1000, nueva: null };
 var ET_ABRE = "<" + "script>", ET_CIERRA = "<" + "/script>";   // partidas: escritas enteras cerrarian este bloque
 function huellaDeHTML(html) {
   var t = String(html === null || html === undefined ? "" : html).replace(/\r/g, ""), a = t.indexOf("<style>"), b = t.indexOf("<" + "/style>"), c, d;
@@ -1157,6 +1169,29 @@ function huellaDeHTML(html) {
   c = t.indexOf(ET_ABRE, b); d = t.lastIndexOf(ET_CIERRA);
   if (c < 0 || d < c) return null;
   return t.slice(a, b) + "\n" + t.slice(c, d);
+}
+/* (295, auditoria del 13/dic) La referencia es la pagina que CORRE, no la primera bajada:
+   reabierta desde la copia del navegador justo despues de una publicacion, la pagina
+   corria lo viejo, bajaba lo nuevo, lo tomaba como referencia y no avisaba nunca.
+   La huella propia sale del estilo y del script que el navegador ya tiene cargados. Si no
+   se puede sacar (mas de un script, como en el arnes), se usa la primera bajada, como antes.
+   Y para que un desajuste entre lo cargado y lo servido no deje el aviso pegado: tras
+   recargar por una version, esa misma version no vuelve a avisar en esta sesion. */
+function huellaPropia() {
+  var st, sc;
+  try {
+    st = document.getElementsByTagName("style"); sc = document.getElementsByTagName("script");
+    if (!st || !sc || st.length !== 1 || sc.length !== 1) return null;
+    return "<style>" + String(st[0].textContent).split("\r").join("") + "\n" + ET_ABRE + String(sc[0].textContent).split("\r").join("");
+  } catch (e) { return null; }
+}
+function marcaDe(h) {
+  var s = String(h), n = 0, i;
+  for (i = 0; i < s.length; i += 7) n = (n * 31 + s.charCodeAt(i)) % 2147483647;
+  return s.length + ":" + n;
+}
+function yaReiniciePor(h) {
+  try { return sessionStorage.getItem("rush_vales_ver") === marcaDe(h); } catch (e) { return false; }
 }
 function revisarVersion() {
   var url;
@@ -1169,8 +1204,9 @@ function revisarVersion() {
       var h = huellaDeHTML(t);
       VER.revisando = false;
       if (!h) return;                                   // no es esta pagina (un error del servidor): no dice nada
-      if (VER.base === null) { VER.base = h; return; }  // la primera vez: con esto se compara
-      if (h !== VER.base) { VER.hay = true; pintarAvisoVersion(); }
+      if (VER.base === null) { VER.base = h; return; }  // sin huella propia (ver abajo): la primera bajada es la referencia
+      if (yaReiniciePor(h)) return;                     // ya se recargo por ESTA version y sigue distinta: no insistir
+      if (h !== VER.base) { VER.hay = true; VER.nueva = h; pintarAvisoVersion(); }
     }, function () { VER.revisando = false; });
   }, function () { VER.revisando = false; });
 }
@@ -1183,6 +1219,7 @@ function reiniciarPorVersion() {
   if (ENVIANDO) { alert("Espera a que termine de guardar y tócalo otra vez."); return; }
   // Lo que este a medias se guarda antes: al volver a entrar se retoma.
   try { if (CO) guardarBorrador(); if (VA) guardarBorradorVale(); } catch (e) {}
+  try { if (VER.nueva) sessionStorage.setItem("rush_vales_ver", marcaDe(VER.nueva)); } catch (e2) {}
   location.reload();
 }
 
@@ -1190,6 +1227,7 @@ function reiniciarPorVersion() {
 $("cam").onchange = fotoElegida;
 if ($("gal")) $("gal").onchange = fotoElegida;
 if (document.addEventListener) document.addEventListener("visibilitychange", function () { alVolver(); revisarVersion(); });
+VER.base = huellaPropia();
 if (typeof setInterval === "function") { revisarVersion(); setInterval(revisarVersion, VER.cada); }
 if (NIP) cargarInicio(true); else pedirNip("");
 </script>
