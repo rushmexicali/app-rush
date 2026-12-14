@@ -1187,7 +1187,8 @@ function huellaPropia() {
 }
 function marcaDe(h) {
   var s = String(h), n = 0, i;
-  for (i = 0; i < s.length; i += 7) n = (n * 31 + s.charCodeAt(i)) % 2147483647;
+  // (297) TODOS los caracteres: con 1 de cada 7, otra version del mismo largo podia dar la misma marca y no avisar.
+  for (i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) % 2147483647;
   return s.length + ":" + n;
 }
 function yaReiniciePor(h) {
