@@ -680,7 +680,7 @@ function confirmarAccion() {
 }
 function bloqueLealtad(titulo, L) {
   return '<div><div class="muted chico-t">' + h(titulo) + '</div><div class="n">' + (L ? (L.sellos || 0) + "/5" : "—") + '</div><div class="chico-t">' +
-         (L ? (L.disponibles || 0) + " gratis · " + pl(L.canjes || 0, "canje", "canjes") : "") + "</div></div>";
+         (L ? (L.disponibles || 0) + " gratis · " + pl(L.canjes || 0, "canje", "canjes") + (L.debe ? " · <b>debe " + pl(L.debe, "sello", "sellos") + "</b>" : "") : "") + "</div></div>";
 }
 function pintarLealtad(antes, despues) {
   if (!antes && !despues) return "";
@@ -929,7 +929,7 @@ function vFicha(v, pinta) {
       '<div class="tile"><div class="v">' + (L.visitas_totales || 0) + '</div><div class="r">visitas (' + (L.lavados_pagados || 0) + ' pagadas)</div></div>' +
       '<div class="tile"><div class="v">' + pesos(p.gastado) + '</div><div class="r">gastado</div></div></div>' +
       '<div class="grid2"><div class="card"><div class="fila entre"><h2>Placas</h2><button class="chico" ' + act("modalLigarPlaca", p.id) + ">+ Ligar placa</button></div>" + (placas || '<div class="vacio">Sin placas ligadas.</div>') + "</div>" +
-      '<div class="card"><h2>Lo que dice la cuenta</h2><div class="muted chico-t">La lealtad no se edita a mano: sale de las visitas. Se juntan 5 pagadas y la 6ta es gratis; al canjear, el contador vuelve a cero. Las cortesías quedan en el historial pero no suman ni consumen.</div><div style="margin-top:10px" class="chico-t">Última visita: <b>' + fmtFecha(L.ultima_visita) + "</b></div></div></div>" +
+      '<div class="card"><div class="fila entre"><h2>Lo que dice la cuenta</h2><button class="chico" ' + act("modalAjustar", p.id, L.disponibles || 0, L.sellos || 0, L.debe || 0) + '>Ajustar sellos…</button></div><div class="muted chico-t">La lealtad sale de las visitas: se juntan 5 pagadas y la 6ta es gratis. Al cobrar un gratis se descuentan 5 sellos y los demás se conservan (los gratis cobrados antes del 13/dic/2026 ponían el contador en cero). Las cortesías quedan en el historial pero no suman ni consumen.</div>' + (L.debe ? '<div class="chico-t" style="margin-top:8px"><span class="chip rojo">Debe ' + pl(L.debe, "sello", "sellos") + '</span> Cobró un gratis de más: sus próximos lavados pagados no sellan hasta cubrirlos.</div>' : "") + (L.ajuste ? '<div class="chico-t" style="margin-top:8px"><span class="chip ambar">Ajuste manual: ' + (L.ajuste > 0 ? "+" : "−") + pl(Math.abs(L.ajuste), "sello", "sellos") + '</span> Hecho desde el panel con «Ajustar sellos».</div>' : "") + '<div style="margin-top:10px" class="chico-t">Última visita: <b>' + fmtFecha(L.ultima_visita) + "</b></div></div></div>" +
       '<div class="card"><div class="fila entre"><h2>Visitas <span class="muted chico-t" style="font-weight:400">· ' + vs.length + ' en total</span></h2><button class="primario chico" ' + act("ir", { n: "agregar", persona: p.id, nombre: p.nombre }) + ">+ Agregar visita</button></div>" +
       (vs.length ? '<div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Ticket</th><th>Producto</th><th class="num">Monto</th><th>Tipo</th><th></th><th></th></tr></thead><tbody>' + filas + "</tbody></table></div>" : '<div class="vacio">Sin visitas. Esta ficha se puede borrar.</div>') + "</div>";
     pinta(html);
@@ -941,6 +941,23 @@ function modalEditar(pid, nombre, tel, notas) {
     ruta: "/editar-ficha", faltante: "Falta el nombre.",
     cuerpo: function () { var n = ($("#e-nombre") ? $("#e-nombre").value : "").trim(); return n ? { persona: pid, nombre: n, telefono: $("#e-tel").value, notas: $("#e-notas").value } : null; },
     motivoDefecto: "Captura equivocada", boton: "Guardar" });
+}
+// 292: deja la cuenta en N gratis y S/5. No toca visitas; la diferencia la guarda la base.
+function modalAjustar(pid, gratis, sellos, debe) {
+  var ops = "";
+  for (var i = 0; i <= 4; i++) ops += '<option value="' + i + '"' + (i === sellos ? " selected" : "") + ">" + i + "/5</option>";
+  abrirAccion({ titulo: "Ajustar sellos",
+    intro: "<p>Hoy tiene <b>" + pl(gratis, "lavado gratis", "lavados gratis") + "</b> y <b>" + sellos + "/5</b> sellos" + (debe ? ", y <b>debe " + pl(debe, "sello", "sellos") + "</b>" : "") + ". Escribe cómo debe quedar.</p>",
+    extra: '<div class="form"><div class="campo"><label for="aj-gratis">Lavados gratis disponibles</label><input id="aj-gratis" type="number" min="0" max="20" step="1" inputmode="numeric" value="' + gratis + '" ' + on("input", "previaRetrasada") + '></div><div class="campo"><label for="aj-sellos">Sellos para el siguiente gratis</label><select id="aj-sellos" ' + on("change", "previaRetrasada") + ">" + ops + '</select></div></div><div class="muted chico-t">No toca las visitas ni el historial: sólo cambia la cuenta. Queda registrado con su motivo.</div>',
+    ruta: "/ajustar-sellos", faltante: "Escribe cuántos lavados gratis (de 0 a 20) y cambia algo.",
+    cuerpo: function () {
+      var g = $("#aj-gratis"), s = $("#aj-sellos"); if (!g || !s) return null;
+      var tg = String(g.value).replace(/ /g, ""), ng = Number(tg), ns = Number(s.value);
+      if (tg === "" || !(ng >= 0 && ng <= 20) || ng !== Math.floor(ng)) return null;
+      if (ng === gratis && ns === sellos && !debe) return null;
+      return { persona: pid, gratis: ng, sellos: ns };
+    },
+    motivoDefecto: "Otro (con nota)", boton: "Ajustar" });
 }
 function modalBorrar(pid, nombre, puede, activas, confirmadas, disponibles) {
   if (!puede) {
@@ -993,7 +1010,7 @@ function modalTipo(vid, actual, ticket) {
   var radios = "", tipos = ["normal", "canje", "cortesia"];
   for (var i = 0; i < tipos.length; i++) radios += '<label class="' + (actual === tipos[i] ? "sel" : "") + '"><input type="radio" name="tipo" value="' + tipos[i] + '" ' + (actual === tipos[i] ? "checked" : "") + " " + on("change", "radioTipo") + ">" + TIPO[tipos[i]][0] + "</label>";
   abrirAccion({ titulo: "Cambiar el tipo de la visita", intro: "<p>Ticket <b>" + h(ticket || "sin ticket") + "</b>. Hoy es " + chipTipo(actual) + ".</p>",
-    extra: '<div class="radios">' + radios + '</div><div class="muted chico-t">Normal suma sello. Canje consume un gratis y pone el contador en cero. Cortesía queda en el historial sin sumar ni consumir.</div>',
+    extra: '<div class="radios">' + radios + '</div><div class="muted chico-t">Normal suma sello. Canje consume un gratis y descuenta 5 sellos. Cortesía queda en el historial sin sumar ni consumir.</div>',
     ruta: "/cambiar-tipo", faltante: "Elige otro tipo.",
     cuerpo: function () { var r = document.querySelector('#modal input[name=tipo]:checked'); return r && r.value !== actual ? { visita: vid, tipo: r.value } : null; },
     boton: "Guardar" });
@@ -5525,7 +5542,7 @@ function valCorregirMandar() {
 var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAccion: confirmarAccion, confirmarSimple: confirmarSimple, previaRetrasada: previaRetrasada,
   modalDescartarPar: modalDescartarPar, dudosaVista: dudosaVista, pendienteVisto: pendienteVisto, pendientesVistos: pendientesVistos, avisoAtendido: avisoAtendido, modalFecha: modalFecha, modalTicket: modalTicket,
   setQ: setQ, modalEditar: modalEditar, modalBorrar: modalBorrar, fundirCon: fundirCon, modalPlaca: modalPlaca, modalLigarPlaca: modalLigarPlaca, modalMoverPlaca: modalMoverPlaca,
-  modalQuitar: modalQuitar, modalRestaurar: modalRestaurar, modalMover: modalMover, modalTipo: modalTipo, radioTipo: radioTipo, pintarDestinos: pintarDestinos, elegirDestino: elegirDestino,
+  modalQuitar: modalQuitar, modalRestaurar: modalRestaurar, modalMover: modalMover, modalTipo: modalTipo, modalAjustar: modalAjustar, radioTipo: radioTipo, pintarDestinos: pintarDestinos, elegirDestino: elegirDestino,
   quedaRadio: quedaRadio, buscarTicket: buscarTicket, buscarTicketEnter: buscarTicketEnter, tipoAgregar: tipoAgregar, cambiarCliente: cambiarCliente,
   filtroQuien: filtroQuien, filtroAccion: filtroAccion, filtroTexto: filtroTexto, deshacer: deshacer,
   cajaSinTocar: cajaSinTocar, cajaDia: cajaDia, cajaSinTocarDia: cajaSinTocarDia, cajaAplicar: cajaAplicar, rangoFecha: rangoFecha, rangoEnter: rangoEnter, cajaPreset: cajaPreset, cajaSinPu: cajaSinPu, cajaRegistrar: cajaRegistrar,
