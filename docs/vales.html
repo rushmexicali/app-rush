@@ -501,6 +501,8 @@ function valeAbajoHTML(V) {
   } else {
     if (n) h += '<div class="aviso r"><b>No se pudo guardar.</b> ' + esc(punto(n.motivo)) + "</div>";
     if (r.bloquea) h += '<div class="aviso r"><b>' + esc(punto(r.bloquea)) + "</b></div>";
+    else if (r.nomina && r.nomina.en_pagos)   // 299: de mas del tope, se cobra en pagos que se deciden en la oficina
+      h += '<div class="aviso v">Es un préstamo de más de <b>' + p(r.nomina.tope) + "</b> para <b>" + esc(r.nomina.persona) + "</b>. Cuánto se le descuenta por semana se decide en la oficina.</div>";
     else if (r.nomina)
       h += '<div class="aviso v">Entra a la nómina: a <b>' + esc(r.nomina.persona) + "</b> se le descuentan <b>" + p(r.nomina.descuento) + "</b> el martes " + diaTxt(r.nomina.martes) + ".</div>";
   }
