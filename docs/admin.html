@@ -322,6 +322,59 @@
   .recibo .r { display:flex; justify-content:space-between; padding:2px 0; } .recibo .r.g { color:#555; }
   .recibo .r.t { border-top:1px solid #111; margin-top:6px; padding-top:6px; font-weight:800; font-size:15px; }
   .recibo .firma { margin-top:34px; border-top:1px solid #111; text-align:center; padding-top:4px; font-size:12px; color:#555; }
+
+  /* VISTA DE CELULAR (14/dic/2026). La pone detectarMovil() con la clase `movil` en <html>:
+     pantalla angosta, o pantalla tactil de tamaño de teléfono o tableta. Todo lo de abajo cuelga
+     de esa clase, así la vista de computadora no cambia en nada. */
+  #menu-movil { display:none; }
+  html.movil body { font-size:16px; }
+  html.movil header.barra { padding:8px 10px; gap:8px; }
+  html.movil header.barra .marca { order:0; font-size:15px; } html.movil .m-panel { display:none; }
+  html.movil .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  html.movil #menu-movil { order:1; display:flex; flex:1; align-items:center; gap:8px; justify-content:flex-start; min-width:0; min-height:42px; font-size:16px; }
+  html.movil #menu-movil .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  html.movil #menu-movil .cuenta { display:inline-block; min-width:20px; padding:0 6px; border-radius:999px; background:var(--rojo); color:#fff; font-size:12px; }
+  html.movil #menu-movil .fl { margin-left:auto; color:var(--muted); }
+  html.movil #salir { order:2; }
+  html.movil header.barra nav.tabs, html.movil header.barra .yo { display:none; }
+  html.movil header.barra nav.tabs { order:3; } html.movil header.barra nav.tabs.aparte { order:4; } html.movil header.barra .yo { order:5; }
+  html.movil header.barra.abierto nav.tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; flex:1 1 100%; }
+  html.movil header.barra.abierto nav.tabs:empty { display:none; }
+  html.movil header.barra.abierto #tabs { max-height:calc(100dvh - 170px); overflow-y:auto; }
+  html.movil header.barra.abierto .yo { display:block; flex:1 1 100%; font-size:13px; padding:2px 2px 4px; }
+  html.movil nav.tabs button { text-align:left; padding:12px; min-height:46px; border-color:var(--borde); color:var(--fg); }
+  html.movil nav.tabs button.on { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+
+  html.movil main { padding-inline:10px; padding-block:12px; gap:12px; }
+  html.movil h1 { font-size:20px; }
+  html.movil .card { padding:12px; border-radius:10px; }
+  /* Que se pueda tocar con el dedo */
+  html.movil button { min-height:42px; }
+  html.movil button.chico { min-height:36px; padding:6px 12px; font-size:14px; }
+  html.movil button.enlace, html.movil button.liso { min-height:0; }
+  /* Menos de 16 px en una casilla y el iPhone acerca la página al tocarla */
+  html.movil input, html.movil select, html.movil textarea { font-size:16px; max-width:100%; min-width:0 !important; }
+  html.movil .rango input[type=date] { min-width:0; flex:1 1 140px; }
+  html.movil .rango { align-items:stretch; }
+  /* Una columna donde en computadora van dos o más */
+  html.movil .grid2, html.movil .cajas-dia, html.movil .nom-recibos, html.movil .qr-dos { grid-template-columns:1fr; }
+  html.movil .tile { padding:10px; }
+  html.movil .tile .v { font-size:22px; }
+  html.movil .kv { grid-template-columns:minmax(90px,38%) minmax(0,1fr); }
+  html.movil .kv dd { overflow-wrap:anywhere; }
+  html.movil .buscar { flex-wrap:wrap; }
+  html.movil .qr-buscar { min-width:0; }
+  html.movil .prev .ant .n, html.movil .prev .des .n { font-size:18px; }
+  /* Las tablas anchas se desplazan de lado dentro de su recuadro, hasta la orilla */
+  html.movil table { font-size:13px; }
+  html.movil th, html.movil td { padding:7px 6px; }
+  html.movil .tabla-wrap { margin-inline:-12px; padding-inline:12px; -webkit-overflow-scrolling:touch; }
+  /* Las ventanas salen desde abajo, a todo lo ancho, con los botones siempre a la vista */
+  html.movil #modal-fondo { padding:0; place-items:end stretch; }
+  html.movil #modal { max-width:none; max-height:92dvh; border-radius:16px 16px 0 0; padding:16px 14px 0; gap:12px; }
+  html.movil #modal .pie { position:sticky; bottom:0; background:var(--card); margin:0 -14px; padding:10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); border-top:1px solid var(--borde); }
+  html.movil #modal .pie button { flex:1 1 auto; }
+  html.movil #toast { bottom:calc(16px + env(safe-area-inset-bottom, 0px)); }
 </style>
 
 <div id="acceso">
@@ -337,7 +390,8 @@
 
 <div id="app" hidden>
   <header class="barra">
-    <div class="marca">RUSH · Panel</div>
+    <div class="marca">RUSH<span class="m-panel"> · Panel</span></div>
+    <button id="menu-movil" type="button" aria-expanded="false" aria-controls="tabs"><span aria-hidden="true">☰</span><span class="t" id="menu-movil-t">Menú</span><span class="cuenta" id="menu-movil-n" hidden></span><span class="fl" aria-hidden="true">▾</span></button>
     <nav class="tabs" id="tabs"></nav>
     <nav class="tabs aparte" id="tabs-aparte"></nav>
     <span class="yo" id="yo"></span>
@@ -351,6 +405,32 @@
 <script>
 var API = "https://rwoyfvddhlabmmuvkpjx.supabase.co/functions/v1/admin";
 var PEDIR_CORTE_MS = 20000;
+
+// ---------------------------------------------------------------------
+// VISTA DE CELULAR (14/dic/2026). Se prende sola: pantalla angosta (820 px o menos), o pantalla
+// tactil de tamaño de telefono o tableta (el lado corto de 900 px o menos, aunque este de lado).
+// Solo pone la clase `movil` en <html>; lo que cambia lo dicen los estilos de `html.movil`.
+// Las 15 pestañas pasan a un menu que se abre con un boton: fijas arriba ocupaban casi toda la
+// pantalla del telefono (623 de 844 px, medido).
+// ---------------------------------------------------------------------
+function enMovil() { return document.documentElement.classList.contains("movil"); }
+function detectarMovil() {
+  var mm = window.matchMedia, si = false;
+  if (mm) si = mm("(max-width: 820px)").matches || (mm("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 900);
+  if (si === enMovil()) return;
+  document.documentElement.classList.toggle("movil", si);
+  if (!si) menuMovil(false);
+}
+// Abre o cierra el menu de pestañas; sin argumento, lo alterna.
+function menuMovil(abrirlo) {
+  var b = document.querySelector("header.barra"), boton = document.getElementById("menu-movil");
+  if (!b) return;
+  if (abrirlo === undefined) abrirlo = !b.classList.contains("abierto");
+  b.classList.toggle("abierto", !!abrirlo);
+  if (boton) boton.setAttribute("aria-expanded", abrirlo ? "true" : "false");
+}
+detectarMovil();
+window.addEventListener("resize", detectarMovil);
 
 // 244: la clave es personal y decide quien eres y que pestañas ves (PESTANAS,
 // lo contesta /motivos). Ya no hay "quien eres" aparte.
@@ -551,6 +631,7 @@ document.getElementById("entrar").addEventListener("click", function () {
   arrancar();
 });
 document.getElementById("campo").addEventListener("keydown", function (ev) { if (ev.key === "Enter") $("#entrar").click(); });
+document.getElementById("menu-movil").addEventListener("click", function () { menuMovil(); });
 document.getElementById("salir").addEventListener("click", function () {
   // F-11: salir es salir: tambien se olvida la clave (antes reaparecia en claro al recargar)
   try { localStorage.removeItem("rush_codigo_admin"); } catch (e) {}
@@ -563,16 +644,16 @@ document.getElementById("salir").addEventListener("click", function () {
 // Marco: pestañas, navegacion, modal, toast
 // ---------------------------------------------------------------------
 function toast(t) { var el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 2800); }
-function abrir(html, ancho) { $("#modal").innerHTML = html; $("#modal").classList.toggle("ancho", !!ancho); $("#modal-fondo").hidden = false; var f = $("#modal").querySelector("input,select,button"); if (f) f.focus(); }
+function abrir(html, ancho) { $("#modal").innerHTML = html; $("#modal").classList.toggle("ancho", !!ancho); $("#modal-fondo").hidden = false; var f = $("#modal").querySelector("input,select,button"); if (f && !enMovil()) f.focus();   /* en el celular, enfocar una casilla abre el teclado encima de la ventana */ }
 function cerrar() { $("#modal-fondo").hidden = true; ACC = null; }
 // (245) Una vista de una pestaña que el usuario no tiene no se abre: se avisa y
 // se queda donde estaba, con lo tecleado. Antes el enlace llevaba a render(),
 // que rebotaba a su primera pestaña y perdia el estado.
 function ir(v, guardar) {
   if (PESTANAS.length && v && !tiene(pestanaDeVista(v.n))) { toast("Esa pestaña no está disponible para tu perfil"); return; }
-  if (guardar !== false) NAV.push(VISTA); VISTA = v; render(); window.scrollTo(0, 0);
+  if (guardar !== false) NAV.push(VISTA); VISTA = v; if (typeof menuMovil === "function") menuMovil(false); render(); window.scrollTo(0, 0);   // (celular) elegir una pestaña cierra el menu
 }
-function volver() { VISTA = NAV.pop() || { n: "bandeja" }; render(); }
+function volver() { VISTA = NAV.pop() || { n: "bandeja" }; if (typeof menuMovil === "function") menuMovil(false); render(); }
 
 function render() {
   // 243: Operacion, Trabajadores, Tickets y Flotillas vienen del reporte del
@@ -594,6 +675,10 @@ function render() {
   $("#tabs").innerHTML = html;
   if ($("#tabs-aparte")) $("#tabs-aparte").innerHTML = aparte;
   $("#yo").textContent = QUIEN_ETIQUETA;
+  // (celular) el boton del menu dice en que pestaña se esta, y cuantos pendientes hay
+  var actual = ""; for (ti = 0; ti < tabs.length; ti++) if (tabs[ti][0] === pestanaDeVista(VISTA.n)) actual = tabs[ti][1];
+  if ($("#menu-movil-t")) { $("#menu-movil-t").textContent = actual || "Menú"; $("#menu-movil-n").textContent = PENDIENTES_N || ""; $("#menu-movil-n").hidden = !(PENDIENTES_N && tiene("bandeja")); }
+  var focoAntes = document.activeElement ? document.activeElement.id : "";
   TOKEN++;
   var t = TOKEN, v = VISTA;
   var V = { bandeja: vBandeja, clientes: vClientes, ficha: vFicha, fusionar: vFundir, agregar: vAgregar, caja: vCaja, supervisores: vSupervisores, comisiones: vComisiones, bitacora: vBitacora, facturacion: vFacturacion,
@@ -603,7 +688,7 @@ function render() {
     $("#vista").innerHTML = html2;
     // Un buscador que se repinta al teclear recupera el foco y el cursor al final.
     var q = (VISTA.n === "clientes" && $("#q")) || (VISTA.n === "tickets" && $("#tik-q")) || (VISTA.n === "placas" && $("#pl-q"));
-    if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    if (q && (!enMovil() || q.id === focoAntes)) {   /* en el celular solo si ya se estaba escribiendo ahi: si no, abre el teclado al entrar a la pestaña */ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   });
 }
 
@@ -828,6 +913,7 @@ render.tabsSolo = function () {
   var c = b.querySelector(".cuenta");
   if (PENDIENTES_N) { if (!c) { c = document.createElement("span"); c.className = "cuenta"; b.appendChild(c); } c.textContent = PENDIENTES_N; }
   else if (c) c.remove();
+  var m = $("#menu-movil-n"); if (m) { m.textContent = PENDIENTES_N || ""; m.hidden = !(PENDIENTES_N && tiene("bandeja")); }   // (celular) el contador tambien va en el boton del menu
 };
 function modalDescartarPar(a, b, na, nb) {
   abrirAccion({ titulo: "¿No son la misma persona?", intro: "<p>" + h(na) + " y " + h(nb) + " dejarán de aparecer como posible duplicado. Las dos fichas se quedan como están.</p>",
