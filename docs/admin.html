@@ -39,6 +39,8 @@
   button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .cch-conteo input:disabled { opacity:.35; cursor:not-allowed; }
+  .cch-pagar { display:block; width:100%; margin-top:12px; min-height:48px; font-size:17px; font-weight:800; letter-spacing:.04em; background:#238636; border-color:#2ea043; color:#fff; }
+  .cch-pagar:hover:not(:disabled) { background:#2ea043; } .cch-pagar:disabled { opacity:.45; }
   .cch-desglose { width:100%; } .cch-desglose td, .cch-desglose th { padding-top:4px; padding-bottom:4px; }
   .cch-desglose tr.cch-suma td, .cch-conteo tr.cch-suma td { font-weight:700; font-size:16px; color:var(--fg); border-top:2px solid var(--borde, #30363d); }
   button.primario { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -4670,7 +4672,7 @@ function presDe(id) {
 function presAbrir(id) {
   var r = presDe(id), q; if (!r) { toast("Ese préstamo ya no está en la lista"); return; }
   q = r.x.plan; PRES.p = r; PRES.ok = false; PRES.seq++;
-  PRES.f = { id: id, semanal: q ? String(Number(q.semanal)) : "", modo: q ? q.modo : "total", pct: q ? String(Number(q.pct)) : String(Number(PRES.d.pct)), desde: q && q.desde > r.x.desde_min ? q.desde : r.x.desde_min };
+  PRES.f = { id: id, semanal: q ? String(Number(q.semanal)) : "", modo: q ? q.modo : r.x.modo_sugerido || "total", pct: q ? String(Number(q.pct)) : String(Number(PRES.d.pct)), desde: q && q.desde > r.x.desde_min ? q.desde : r.x.desde_min };
   abrir(presModalHTML(), true);
   presEnsayar();
 }
@@ -5140,7 +5142,8 @@ function cchHTML(v, d) {
     s += '<div class="tile"><div class="v">' + cchP(nom.efectivo) + '</div><div class="r">NÓMINA DEL ' + h(fechaLarga(nom.martes)).toUpperCase() + " · EFECTIVO · semana " +
          (nom.estado === "cerrada" ? "cerrada" : "en borrador") + (num(nom.por_revisar) ? " · " + pl(num(nom.por_revisar), "día por revisar", "días por revisar") : "") + "</div>" +
          // (273) solo cuando la semana ya termino (lunes y martes de pago): lo decide la base
-         (nom.se_puede_pagar ? '<button type="button" class="chico" style="margin-top:10px" ' + act("cchNominaPagada") + ">Ya se pagó la nómina</button>" : "") + "</div>";
+         (nom.se_puede_pagar ? '<button type="button" class="cch-pagar" ' + act("cchPagar") + (nom.estado === "cerrada" ? "" : " disabled") + ">PAGAR NÓMINA</button>" +
+            (nom.estado === "cerrada" ? "" : '<div class="r">Primero cierra esa semana en la pestaña Nómina.</div>') : "") + "</div>";
     s += '<div class="tile ' + (num(d.alcanza) >= 0 ? "ok" : "mal") + '"><div class="v" style="color:var(--' + (num(d.alcanza) >= 0 ? "verde" : "rojo") + ')">' + cchP(Math.abs(num(d.alcanza))) +
          '</div><div class="r">' + (num(d.alcanza) >= 0 ? "ALCANZA · SOBRAN" : "NO ALCANZA · FALTAN") + " · sin contar lo que entre de aquí al martes</div></div>";
   } else {
@@ -5377,7 +5380,7 @@ function cchMandar(ruta, cuerpo, listo, cfg) {
 function cchPie(texto, fn, peligro) {
   return '<div id="cch-err" class="aviso rojo" hidden></div><div class="pie"><button type="button" ' + act("cerrar") + '>Cancelar</button><button type="button" id="cch-ok" class="' + (peligro ? "peligro" : "primario") + '" ' + act(fn) + ">" + texto + "</button></div>";
 }
-// (273) "Ya se pago la nomina". La marca vive en la base (nomina_marcar_pagada) y NO mueve dinero:
+// (273, 300) "Solo marcarla como pagada", desde la ventana de PAGAR NOMINA. La marca vive en la base (nomina_marcar_pagada) y NO mueve dinero:
 // el retiro se registra aparte. Con la marca, el panel compara contra la nomina del martes siguiente
 // (lo mismo que haria solo al dia siguiente). Solo se ofrece cuando la base dice se_puede_pagar.
 function cchNominaPagada() {
@@ -5388,9 +5391,8 @@ function cchNominaPagada() {
   CCH.accion = { lunes: nom.lunes };
   cchAbrir("<h2>¿Ya se pagó la nómina del " + h(fechaLarga(nom.martes)) + "?</h2>" +
     '<div class="aviso azul">Son <b>' + cchP(nom.efectivo) + "</b> en efectivo. Al marcarla, Caja chica deja de compararla contra la caja fuerte y pasa a la nómina del martes siguiente.</div>" +
-    (nom.estado !== "cerrada" ? '<div class="aviso">La semana sigue <b>en borrador</b> en la pestaña Nómina: ciérrala para que el cálculo quede guardado.</div>' : "") +
     (ret ? '<div class="muted chico-t" style="margin-top:8px">Hoy ya hay registrado un retiro de ' + cchP(ret) + " por pago de nómina.</div>"
-         : '<div class="aviso">Esto <b>no saca dinero</b> de la caja fuerte. Si el efectivo salió de ahí, regístralo aparte con «Registrar un retiro».</div>') +
+         : '<div class="aviso">Esto <b>no saca dinero</b> de la caja fuerte. Si el efectivo salió de ahí, usa PAGAR NÓMINA.</div>') +
     cchPie("Sí, ya se pagó", "cchNominaPagadaGuardar"), "cch-ok");
 }
 function cchNominaPagadaGuardar() {
@@ -5408,6 +5410,87 @@ function cchNominaNoPagada() {
 function cchNominaNoPagadaGuardar() {
   var a = CCH.accion || {};
   cchMandar("/caja-nomina-pagada", { lunes: a.lunes, pagada: false }, "Marca quitada");
+}
+// ---------------------------------------------------------------------
+// (300) PAGAR NOMINA: el retiro y la marca de pagada, en un solo paso. La base sugiere que billetes
+// sacar (nomina_pago_preparar): primero los mas bajos, para que en la caja se queden los altos;
+// primero pesos, y dolares solo si los pesos no alcanzan. Aqui se puede cambiar cualquier cantidad:
+// lo que se manda es lo que dicen las casillas. La nomina tiene que estar cerrada (lo exige la base).
+// ---------------------------------------------------------------------
+function cchPagar() {
+  var nom = (CCH.d || {}).nomina, marca;
+  if (!nom || !nom.se_puede_pagar) return;
+  if (nom.estado !== "cerrada") { toast("Primero cierra esa nómina en la pestaña Nómina: mientras siga en borrador el monto puede cambiar."); return; }
+  CCH.pago = null;
+  cchAbrir("<h2>Pagar la nómina del " + h(fechaLarga(nom.martes)) + '</h2><div class="muted">Viendo qué billetes conviene sacar…</div><div class="pie"><button type="button" ' + act("cerrar") + ">Cancelar</button></div>");
+  marca = ACC;
+  pedirJSON("/caja-nomina-pago?lunes=" + nom.lunes).then(function (d) {
+    if (ACC !== marca) return;                      // ya se cerro, o se abrio otra ventana
+    if (!d || d.ok === false || !d.pesos || !d.usd) { cchAbrir("<h2>Pagar la nómina</h2>" + '<div class="aviso rojo">' + h((d && d.error) || "La respuesta no trae los billetes.") + "</div>" + '<div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button></div>"); return; }
+    CCH.pago = d;
+    cchAbrir(cchPagoHTML(d)); $("#modal") && ($("#modal").scrollTop = 0);   // que se lea desde arriba: los avisos van antes que los billetes
+    cchPagoSuma();
+  }, function (e) { if (e && e.message === "codigo") return; if (ACC === marca) cchAbrir("<h2>Pagar la nómina</h2>" + errorHTML(e) + '<div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button></div>"); });
+}
+function cchPagoTabla(x, usd) {
+  var den = usd ? CCH_DEN_U : CCH_DEN_P, ids = cchConteoIds(usd), s, i, k, hay, sug;
+  s = "<tr><th>" + (usd ? "Dólares" : "Pesos") + '</th><th class="num">Hay</th><th class="num">Sacar</th><th class="num">Son</th></tr>';
+  // de la mas baja a la mas alta: en el orden en que se sacan
+  for (i = ids.length - 1; i >= 0; i--) {
+    k = i < den.length ? String(den[i]) : "monedas"; hay = num((x.hay || {})[k]); sug = num((x.billetes || {})[k]);
+    if (!hay && !num(x.sin_desglosar)) continue;
+    s += "<tr" + (hay ? "" : ' class="muted"') + '><td><label for="' + ids[i] + '">' + (k === "monedas" ? "Monedas (en pesos)" : (usd ? "US$" : "$") + (k === "1000" ? "1,000" : k)) + '</label></td><td class="num">' + (k === "monedas" ? cchP(hay) : h(hay)) +
+      '</td><td class="num"><input type="text" inputmode="' + (k === "monedas" ? "decimal" : "numeric") + '" id="' + ids[i] + '" style="width:90px;text-align:right" value="' + h(sug || "") + '" ' + on("input", "cchPagoSuma") + '></td><td class="num" id="cch-t' + ids[i].substring(4) + '">—</td></tr>';
+  }
+  return s + '<tr class="cch-suma"><td colspan="3"><b>Suman</b></td><td class="num" id="cch-s' + (usd ? "u" : "p") + '">—</td></tr>';
+}
+function cchCortesTxt(l) { var i, t = ""; for (i = 0; l && i < l.length; i++) t += (i ? ", " : "") + cchF4(l[i]); return t; }
+function cchPagoHTML(d) {
+  var s = "<h2>Pagar la nómina del " + h(fechaLarga(d.martes)) + "</h2>" +
+    '<div class="nom-dos" style="margin:8px 0"><div class="tile nom-verde"><div class="r">EFECTIVO DE LA NÓMINA</div><div class="v">' + cchP(d.efectivo) + '</div><div class="r">Se sacan ' + cchP(d.pedir) + "</div></div>" +
+    '<div class="tile"><div class="r">EN LA CAJA FUERTE</div><div class="v">' + cchP(d.pesos.saldo) + '</div><div class="r">y US$' + h(num(d.usd.saldo)) + "</div></div></div>", i, r = d.retiros_previos || [], p, t, resto;
+  for (i = 0; i < r.length; i++) s += '<div class="aviso rojo"><b>Ya hay un retiro por esta nómina:</b> ' + cchP(r[i].pesos) + (num(r[i].usd) ? " y US$" + h(num(r[i].usd)) : "") + " el " + h(fmtFecha(r[i].dia)) + (r[i].quien ? ", por " + h(r[i].quien) : "") + '. Si ya se pagó con ése, no lo saques otra vez: <button type="button" class="enlace" ' + act("cchNominaPagada") + ">sólo márcala como pagada</button>.</div>";
+  resto = Math.min(num(d.pedir), num(d.pesos.saldo)) - num(d.pesos.total);
+  if (resto > 0.004) { t = cchCortesTxt(d.pesos.cortes); s += '<div class="aviso"><b>Faltan ' + cchP(resto) + " que no se sabe en qué billetes están</b>" + (t ? " (" + (d.pesos.cortes.length === 1 ? "corte " : "cortes ") + t + " sin cotejar)" : "") + ". Coteja " + (t ? "ese dinero" : "la caja fuerte") + " primero, o escribe abajo los billetes que saques.</div>"; }
+  else if (num(d.pesos.sin_desglosar)) { t = cchCortesTxt(d.pesos.cortes); s += '<div class="aviso">' + (t ? (d.pesos.cortes.length === 1 ? "El corte " : "Los cortes ") + t + " no " + (d.pesos.cortes.length === 1 ? "está cotejado" : "están cotejados") : "Hay dinero que no se sabe en qué billetes está") + ": esos " + cchP(d.pesos.sin_desglosar) + " no entran en la sugerencia. Si traen billetes bajos, cotéjalos antes de pagar.</div>"; }
+  if (d.vender) s += '<div class="aviso ambar"><b>Hay que vender dólares: US$' + h(num(d.usd.total)) + ".</b> Los pesos de la caja no alcanzan. A $" + cchDos(d.tc) + " son unos " + cchP(d.usd.en_pesos) + ". Se sugieren los billetes más bajos.</div>";
+  if (num(d.falta)) s += '<div class="aviso rojo"><b>No alcanza: faltan ' + cchP(d.falta) + "</b>" + (num(d.usd.saldo) && !d.tc ? " (no hay tipo de cambio para contar los dólares)" : ", aun sacando todo") + ". Ese dinero hay que ponerlo de otro lado.</div>";
+  s += '<div class="muted chico-t">Sugerencia: salen primero los billetes más bajos y en la caja se quedan los más altos. Cambia lo que necesites. <button type="button" class="enlace" ' + act("cchPagoSugerido") + ">Volver a la sugerencia</button></div>" +
+    '<table class="cch-conteo">' + cchPagoTabla(d.pesos, false) + (d.vender || num(d.usd.total) ? cchPagoTabla(d.usd, true) : "") + "</table>" +
+    '<div id="cch-res" class="aviso"></div><div class="muted chico-t" style="margin-top:8px">¿Se pagó con dinero que no salió de la caja fuerte? <button type="button" class="enlace" ' + act("cchNominaPagada") + ">Sólo marcarla como pagada</button></div>" +
+    cchPie("Pagar la nómina", "cchPagoGuardar");
+  return s;
+}
+function cchPagoSugerido() {
+  var d = CCH.pago, k, i, ids, den, x, el; if (!d) return;
+  for (k = 0; k < 2; k++) {
+    x = k ? d.usd : d.pesos; ids = cchConteoIds(k === 1); den = k ? CCH_DEN_U : CCH_DEN_P;
+    for (i = 0; i < ids.length; i++) { el = document.getElementById(ids[i]); if (el) el.value = String(num((x.billetes || {})[i < den.length ? String(den[i]) : "monedas"]) || ""); }
+  }
+  cchPagoSuma();
+}
+// Lo que suman las casillas contra lo que pide la nomina. Devuelve { r, falta }.
+function cchPagoSuma() {
+  var d = CCH.pago, r, el, sp, su, vale, dif, b, t;
+  if (!d) return null;
+  r = cchConteoLeer(); el = document.getElementById("cch-res"); sp = document.getElementById("cch-sp"); su = document.getElementById("cch-su"); b = document.getElementById("cch-ok");
+  if (!el) return null;
+  if (sp) sp.textContent = cchP(r.pesos);
+  if (su) su.textContent = "US$" + r.usd;
+  if (r.mal) { el.className = "aviso rojo"; el.innerHTML = "Hay una casilla que no es un número entero."; if (b) { b.disabled = false; b.textContent = "Pagar la nómina"; } return { r: r, falta: 0 }; }
+  vale = r.pesos + Math.round(r.usd * num(d.tc) * 100) / 100; dif = Math.round((vale - num(d.efectivo)) * 100) / 100;
+  t = "Sacas <b>" + cchP(r.pesos) + (r.usd ? " y US$" + r.usd : "") + "</b>" + (r.usd ? " (" + cchP(vale) + " en total)" : "") + ". ";
+  el.className = "aviso " + (dif < 0 ? "rojo" : "verde");
+  el.innerHTML = t + (dif < 0 ? "<b>Faltan " + cchP(-dif) + "</b> para completar la nómina." : dif < 1 ? "<b>Completa la nómina.</b>" : "Completa la nómina y sobran " + cchP(dif) + ".") + " En la caja quedan " + cchMonto2(Math.round((num(d.pesos.saldo) - r.pesos) * 100) / 100, num(d.usd.saldo) - r.usd) + ".";
+  // pagar sin completar solo se ofrece cuando la caja de verdad no alcanza (la base exige lo mismo)
+  if (b) { b.disabled = -dif > num(d.falta) + 1; b.textContent = b.disabled ? "Faltan " + cchP(-dif) + " por sacar" : dif < 0 ? "Pagar así y poner " + cchP(-dif) + " de otro lado" : "Pagar la nómina"; }
+  return { r: r, falta: dif < 0 ? -dif : 0 };
+}
+function cchPagoGuardar() {
+  var d = CCH.pago, x = cchPagoSuma();
+  if (!d || !x) return;
+  if (x.r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
+  cchMandar("/caja-nomina-pagar", { lunes: d.lunes, conteo: x.r.conteo, aunque_falte: x.falta > 0 }, "Nómina pagada: el retiro quedó registrado");
 }
 // ---------------------------------------------------------------------
 // (298) LA CALCULADORA DE BILLETES: una sola para las tres cosas que se cuentan: cotejar la caja
@@ -5957,6 +6040,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   // (289) La pestaña Vales
   valAplicar: valAplicar, valPreset: valPreset, valFiltro: valFiltro, valBuscar: valBuscar, valCorregir: valCorregir, valTipoCambio: valTipoCambio, valCorrSucio: valCorrSucio, valCorregirMandar: valCorregirMandar,
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
+  cchPagar: cchPagar, cchPagoSuma: cchPagoSuma, cchPagoSugerido: cchPagoSugerido, cchPagoGuardar: cchPagoGuardar,
   cchNominaPagada: cchNominaPagada, cchNominaPagadaGuardar: cchNominaPagadaGuardar, cchNominaNoPagada: cchNominaNoPagada, cchNominaNoPagadaGuardar: cchNominaNoPagadaGuardar,
   cchCotejar: cchCotejar, cchCotejoGuardar: cchCotejoGuardar, cchCotejoVer: cchCotejoVer, cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
   cchFolioCancelar: cchFolioCancelar, cchFolioCancelarGuardar: cchFolioCancelarGuardar, cchValeCancelar: cchValeCancelar, cchValeCancelarGuardar: cchValeCancelarGuardar,
