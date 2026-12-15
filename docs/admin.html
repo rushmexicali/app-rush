@@ -39,6 +39,8 @@
   button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .cch-conteo input:disabled { opacity:.35; cursor:not-allowed; }
+  .cch-desglose { width:100%; } .cch-desglose td, .cch-desglose th { padding-top:4px; padding-bottom:4px; }
+  .cch-desglose tr.cch-suma td, .cch-conteo tr.cch-suma td { font-weight:700; font-size:16px; color:var(--fg); border-top:2px solid var(--borde, #30363d); }
   button.primario { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.peligro { background:var(--rojo); border-color:var(--rojo); color:#fff; }
   button.peligro.suave { background:transparent; color:var(--rojo); }
@@ -4878,14 +4880,14 @@ function cchCortesHTML(cortes, vacio) {
   s = '<div class="card" style="margin-top:14px"><h2>Cortes de caja <span class="mini">— uno por turno; toca uno para ver su detalle</span></h2>';
   if (!cortes.length) s += '<div class="vacio">' + vacio + '</div>';
   else {
-    s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Cajera</th><th class="num">Efectivo</th><th class="num">Salidas</th><th class="num">Total corte</th><th class="num">Sistema</th><th class="num">Diferencia</th><th class="num">Trapos</th><th>Estado</th></tr>';
+    s += '<div class="tabla-wrap"><table><tr><th>Folio</th><th>Día</th><th>Cajera</th><th class="num">Efectivo</th><th class="num">Salidas</th><th class="num">Total corte</th><th class="num">Sistema</th><th class="num">Diferencia</th><th class="num">Trapos</th><th>Cotejos</th><th>Estado</th></tr>';
     for (i = 0; i < cortes.length; i++) {
       c = cortes[i]; dif = num(c.diferencia); ok = !(c.pendientes || []).length;
       // El folio es un boton sin data-act propio: Enter o espacio dan un click que sube a la fila (teclado, C-16).
       // (266) Un corte anulado sigue en la lista, marcado: ni "cuadra" ni "pendientes".
       s += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchCorte", c.folio) + '><td><button type="button" class="enlace" title="Ver el detalle del corte"><b>' + cchF4(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
            '</td><td class="num">' + cchP(c.salidas) + '</td><td class="num">' + cchP(c.total_corte) + '</td><td class="num">' + cchP(c.sistema) + '</td><td class="num">' + (dif ? cchSigno(dif) : "$0") +
-           '</td><td class="num">' + cchP(c.trapos) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
+           '</td><td class="num">' + cchP(c.trapos) + '</td><td style="white-space:nowrap">' + cchCotejoCelda(c) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
     }
     s += "</table></div>";
   }
@@ -4900,7 +4902,7 @@ function cchHTML(v, d) {
   s = '<div class="fila entre"><div><h1>Caja chica</h1><div class="muted">La caja fuerte, los cortes de caja y los vales. Las cajeras los suben desde su teléfono.</div></div>' +
       (tiene("cajera") ? '<a href="vales.html" target="_blank" rel="noopener">Abrir la página de las cajeras ↗</a>' : "") + "</div>";
   if (d.tc_error) s += '<div class="aviso" style="margin-top:10px"><b>No se pudo actualizar el tipo de cambio</b> (' + h(d.tc_error) + "). Se usa el último que se tiene.</div>";
-  if (!num(caja.movimientos)) s += '<div class="aviso azul" style="margin-top:10px"><b>La caja fuerte todavía no tiene conteo inicial.</b> Cuenta lo que hay y regístralo con «Contar la caja fuerte»: desde ahí cada corte suma y cada retiro resta.</div>';
+  if (!num(caja.movimientos)) s += '<div class="aviso azul" style="margin-top:10px"><b>La caja fuerte todavía no tiene conteo inicial.</b> Cuenta lo que hay y regístralo con «Cotejar la caja fuerte»: desde ahí cada corte suma y cada retiro resta.</div>';
 
   // Los tres numeros: cuanto hay, cuanto pide la nomina del martes, y si alcanza.
   s += '<div class="tiles" style="margin:12px 0 8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">';
@@ -4916,6 +4918,8 @@ function cchHTML(v, d) {
     s += '<div class="tile"><div class="v">—</div><div class="r">NÓMINA DEL MARTES · ' + (nom && nom.error ? "no se pudo calcular: " + h(nom.error) : "todavía no hay nómina para ese martes") + "</div></div>";
   }
   s += "</div>";
+  // (298) En que billetes esta lo que hay ahora: justo debajo de los montos.
+  if (num(caja.movimientos)) s += cchDesgloseHTML(d);
   // (273) La nomina de este martes ya se marco como pagada: arriba se compara contra la siguiente.
   if (pag) s += '<div class="aviso verde" style="margin:0 0 10px"><b>La nómina del ' + h(fechaLarga(pag.martes)) + " ya se pagó</b>" +
                 (pag.efectivo != null ? " (" + cchP(pag.efectivo) + " en efectivo)" : "") + (pag.por ? " · la marcó " + h(pag.por) : "") +
@@ -4927,7 +4931,7 @@ function cchHTML(v, d) {
        (tc.viejo ? ' · <span style="color:var(--ambar)">el dato es viejo</span>' : "") + "</span>" +
        '<button type="button" class="chico" ' + act("cchDescuento") + ">Cambiar el descuento</button>" +
        '<button type="button" class="chico" ' + act("cchRetiro") + ">Registrar un retiro</button>" +
-       '<button type="button" class="chico" ' + act("cchConteo") + ">Contar la caja fuerte</button></div>";
+       '<button type="button" class="chico" ' + act("cchConteo") + ">Cotejar la caja fuerte</button></div>";
 
   // El mes de las listas.
   s += '<div class="card" style="margin-top:14px"><div class="fila entre"><div class="fila">' +
@@ -5062,9 +5066,12 @@ function cchCorte(folio) {
   s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + "</h2>" + cchFoto("corte", c.folio, c.foto, c.foto_caducada);
   if (c.cancelado) s += '<div class="aviso rojo"><b>Corte anulado</b>' + (c.cancelado_por ? " por " + h(c.cancelado_por) : "") + (c.cancelado_nota ? ": " + h(c.cancelado_nota) : "") + ". Su depósito salió de la caja fuerte y sus vales quedaron sin corte.</div>";
   for (i = 0; i < (c.pendientes || []).length; i++) s += '<div class="aviso">' + h(c.pendientes[i]) + "</div>";
+  if (c.cotejo) s += '<div class="aviso azul">Cotejado por ' + h(c.cotejo.por) + " el " + h(fmtFecha(c.cotejo.en)) + (cchCotejoDif(c.cotejo) ? ": <b>" + cchCotejoDif(c.cotejo) + "</b> contra lo que escribió la cajera" : ": coincide") + '. <button type="button" class="enlace" ' + act("cchCotejoVer", c.folio) + ">Ver los billetes</button></div>";
   s += '<dl class="kv" style="grid-template-columns:1fr auto">';
-  s += cchLinea("Billetes", cchP(c.billetes)) + cchLinea("Monedas", cchP(c.monedas)) + cchLinea("Dólares", "US$" + h(num(c.usd)) + (num(c.usd) ? " a " + h(c.tc == null ? "?" : c.tc) : ""));
-  s += cchLinea("<b>Total efectivo</b>", "<b>" + cchP(c.efectivo) + "</b>");
+  // (298) Cotejado: arriba va lo contado, que es lo oficial; lo que escribio la cajera se conserva y se dice.
+  if (c.cotejo) s += cchLinea("<b>Contado en el cotejo</b>", "<b>" + cchMonto2(c.cotejo.total_pesos, c.cotejo.total_usd) + (num(c.cotejo.total_usd) ? " a " + h(c.cotejo.tc) : "") + "</b>");
+  s += cchLinea(c.cotejo ? "Billetes (lo que escribió la cajera)" : "Billetes", cchP(c.billetes)) + cchLinea("Monedas", cchP(c.monedas)) + cchLinea("Dólares", "US$" + h(num(c.usd)) + (num(c.usd) ? " a " + h(c.tc == null ? "?" : c.tc) : ""));
+  s += cchLinea("<b>Total efectivo</b>", "<b>" + cchP(c.efectivo) + "</b>") + (c.cotejo && num(c.cotejo.escrito.efectivo) !== num(c.efectivo) ? cchLinea("La cajera había escrito", cchP(c.cotejo.escrito.efectivo)) : "");
   for (i = 0; i < det.length; i++) {
     x = det[i].vale;
     s += cchLinea("Vale " + h(det[i].folio) + " · " + (x ? h(x.de || cchTipo(x.tipo)) + (x.cancelado ? ' <span class="chip rojo">cancelado</span>' : "") + (num(x.monto) !== num(det[i].monto) ? ' <span class="chip ambar">el vale es de ' + cchP(x.monto) + "</span>" : "")
@@ -5080,7 +5087,8 @@ function cchCorte(folio) {
        '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
   cchAbrir(s, "cch-cerrar");
 }
-function cchCorteDeposito(c) { return cchP(num(c.billetes) + num(c.monedas)) + (num(c.usd) ? " y US$" + h(num(c.usd)) : ""); }
+// Lo que este corte tiene en la caja fuerte: la base lo suma de sus movimientos (298: el deposito y lo que movio su cotejo).
+function cchCorteDeposito(c) { var e = c.en_caja || { pesos: num(c.billetes) + num(c.monedas), usd: c.usd }; return cchP(e.pesos) + (num(e.usd) ? " y US$" + h(num(e.usd)) : ""); }
 // (266, A5) Anular un corte: no habia forma, y una hoja rehecha con otro folio depositaba dos veces.
 function cchCorteAnular(folio) {
   var c = cchCorteDe(folio), n = 0, i;
@@ -5172,48 +5180,156 @@ function cchNominaNoPagadaGuardar() {
   var a = CCH.accion || {};
   cchMandar("/caja-nomina-pagada", { lunes: a.lunes, pagada: false }, "Marca quitada");
 }
+// ---------------------------------------------------------------------
+// (298) LA CALCULADORA DE BILLETES: una sola para las tres cosas que se cuentan: cotejar la caja
+// fuerte ("caja"), cotejar un corte ("corte") y registrar un retiro ("retiro"). CCH.calc dice cual
+// es y contra cuanto se compara. Las casillas tienen los mismos ids en las tres.
+//
+// (274) En la caja fuerte y en el retiro cada apartado (pesos, dolares) escoge su forma: escribir
+// el MONTO DIRECTO, o contar los billetes. Lo que se escribe en una apaga las casillas de la otra
+// en ese apartado (cchConteoBloquea); para cambiar de forma se borra lo escrito. Un apartado vacio
+// no se manda. Un CORTE solo se cuenta por billetes: el monto directo no diria cuales son.
+// ---------------------------------------------------------------------
+function cchCalcHTML(directo, ini) {
+  var s, i, k, usd, den, et, bil;
+  function casilla(id, valor, modo) {
+    return '<input type="text" inputmode="' + modo + '" id="' + id + '" style="width:90px;text-align:right"' + (valor == null ? "" : ' value="' + h(valor) + '"') + " " + on("input", "cchConteoSuma") + ">";
+  }
+  s = '<table class="cch-conteo">';
+  for (k = 0; k < 2; k++) {
+    usd = k === 1; den = usd ? CCH_DEN_U : CCH_DEN_P; et = usd ? "u" : "p"; bil = (ini && (usd ? ini.usd : ini.pesos)) || {};
+    s += "<tr><th>" + (usd ? "Dólares" : "Pesos") + '</th><th class="num">Cuántos</th><th class="num">Son</th></tr>';
+    if (directo) s += '<tr><td><label for="cch-d' + et + '"><b>Monto directo en ' + (usd ? "dólares" : "pesos") + '</b></label></td><td class="num" colspan="2"><input type="text" inputmode="decimal" id="cch-d' + et + '" placeholder="sin contar billetes" style="width:190px;text-align:right" ' + on("input", "cchConteoSuma") + "></td></tr>" +
+      '<tr><td colspan="3" class="muted chico-t">o cuenta los billetes:</td></tr>';
+    for (i = 0; i < den.length; i++)
+      s += '<tr><td><label for="cch-' + et + den[i] + '">Billetes de ' + (usd ? "US$" + den[i] : cchP(den[i])) + '</label></td><td class="num">' + casilla("cch-" + et + den[i], bil[String(den[i])], "numeric") + '</td><td class="num" id="cch-t' + et + den[i] + '">—</td></tr>';
+    if (!usd) s += '<tr><td><label for="cch-pm">Monedas (en pesos)</label></td><td class="num">' + casilla("cch-pm", bil.monedas, "decimal") + '</td><td class="num" id="cch-tpm">—</td></tr>';
+    s += "<tr class=\"cch-suma\"><td><b>Suman</b></td><td></td><td class=\"num\" id=\"cch-s" + et + "\">—</td></tr>";
+  }
+  return s + "</table>";
+}
+function cchMonto2(p, u) { return cchP(p) + " y US$" + h(num(u)); }
+
+// --- retirar: por billetes (y el desglose de la caja queda al dia) o por monto directo
 function cchRetiro() {
   var c = (CCH.d && CCH.d.caja) || {};
+  CCH.calc = { modo: "retiro", pesos: num(c.pesos), usd: num(c.usd) };
   cchAbrir("<h2>Registrar un retiro de la caja fuerte</h2>" +
-    '<div class="muted chico-t">Hay ' + cchP(c.pesos) + " y US$" + h(num(c.usd)) + '. <button type="button" class="enlace" ' + act("cchRetiroTodo") + ">Retirar todo</button></div>" +
-    '<div class="nom-form"><div class="campo"><label for="cch-pesos">Pesos</label><input id="cch-pesos" type="text" inputmode="decimal" placeholder="0"></div>' +
-    '<div class="campo"><label for="cch-usd">Dólares</label><input id="cch-usd" type="text" inputmode="decimal" placeholder="0"></div></div>' +
-    '<div class="campo"><label for="cch-que">Para qué</label><select id="cch-que"><option>Pago de nómina</option><option>Depósito al banco</option><option>Cambio de dólares</option><option>Otro</option></select></div>' +
+    '<div class="muted chico-t">Hay ' + cchMonto2(c.pesos, c.usd) + '. <button type="button" class="enlace" ' + act("cchRetiroTodo") + ">Retirar todo</button><br>Cuenta los billetes que sacas: así el desglose de la caja queda al día. Con el monto directo no se sabe cuáles salieron.</div>" +
+    cchCalcHTML(true) +
+    '<div class="campo" style="margin-top:10px"><label for="cch-que">Para qué</label><select id="cch-que"><option>Pago de nómina</option><option>Depósito al banco</option><option>Cambio de dólares</option><option>Otro</option></select></div>' +
     '<div class="campo"><label for="cch-nota">Nota (opcional)</label><input id="cch-nota" type="text" maxlength="200"></div>' +
-    cchPie("Registrar el retiro", "cchRetiroGuardar"), "cch-pesos");   // el foco va a la casilla, no a "Retirar todo"
+    '<div id="cch-res" class="aviso"></div>' + cchPie("Registrar el retiro", "cchRetiroGuardar"), "cch-p1000");   // el foco va a la primera casilla de billetes, no a "Retirar todo"
+  cchConteoSuma();
 }
+// Si se sabe en que billetes esta todo, llena los billetes; si no, el monto directo.
 function cchRetiroTodo() {
-  var c = (CCH.d && CCH.d.caja) || {};
-  document.getElementById("cch-pesos").value = num(c.pesos) || "";
-  document.getElementById("cch-usd").value = num(c.usd) || "";
+  var c = (CCH.d && CCH.d.caja) || {}, g = (CCH.d && CCH.d.desglose) || {}, k, i, usd, ids, x, den, el;
+  for (k = 0; k < 2; k++) {
+    usd = k === 1; x = usd ? g.usd : g.pesos; ids = cchConteoIds(usd); den = usd ? CCH_DEN_U : CCH_DEN_P;
+    document.getElementById(usd ? "cch-du" : "cch-dp").value = x && x.completo ? "" : num(usd ? c.usd : c.pesos) || "";
+    for (i = 0; i < ids.length; i++) { el = document.getElementById(ids[i]); el.value = x && x.completo ? num(x.billetes[i < den.length ? String(den[i]) : "monedas"]) || "" : ""; }
+  }
+  cchConteoSuma();
 }
 function cchRetiroGuardar() {
-  var p = cchNumero("cch-pesos"), u = cchNumero("cch-usd");
-  if ((p !== null && isNaN(p)) || (u !== null && isNaN(u))) { cchErr("Escribe sólo números"); return; }
-  if (!p && !u) { cchErr("Escribe cuánto se retira"); return; }
-  cchMandar("/caja-retiro", { pesos: p || 0, usd: u || 0, que: document.getElementById("cch-que").value, nota: recortar(document.getElementById("cch-nota").value) }, "Retiro registrado");
+  var r = cchConteoLeer();
+  if (r.malDirecto) { cchErr("El monto directo no es un número"); return; }
+  if (r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
+  if (!r.pesos && !r.usd) { cchErr("Escribe cuánto se retira"); return; }
+  cchMandar("/caja-retiro", { conteo: r.conteo, que: document.getElementById("cch-que").value, nota: recortar(document.getElementById("cch-nota").value) }, "Retiro registrado");
 }
-// (274) El conteo se puede hacer de DOS formas, y cada apartado (pesos, dolares) escoge la suya:
-// escribir el MONTO DIRECTO, o contar los billetes. Lo que se escribe en una forma apaga las
-// casillas de la otra en ese mismo apartado (cchConteoBloquea); para cambiar de forma se borra lo
-// escrito. Un apartado que se deja vacio NO se cuenta: se queda como esta (no se manda).
+
+// --- cotejar la caja fuerte completa
 function cchConteo() {
-  var c = (CCH.d && CCH.d.caja) || {}, s, i;
-  s = "<h2>Contar la caja fuerte</h2><div class=\"muted chico-t\">En cada apartado escribe <b>el monto directo</b> o <b>cuenta los billetes</b>: las dos formas valen. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste. Un apartado que dejes vacío no se toca.</div>" +
-      '<table class="cch-conteo"><tr><th>Pesos</th><th class="num">Cuántos</th><th class="num">Son</th></tr>' +
-      '<tr><td><label for="cch-dp"><b>Monto directo en pesos</b></label></td><td class="num" colspan="2"><input type="text" inputmode="decimal" id="cch-dp" placeholder="sin contar billetes" style="width:190px;text-align:right" ' + on("input", "cchConteoSuma") + "></td></tr>" +
-      '<tr><td colspan="3" class="muted chico-t">o cuenta los billetes:</td></tr>';
-  for (i = 0; i < CCH_DEN_P.length; i++)
-    s += "<tr><td>Billetes de " + cchP(CCH_DEN_P[i]) + '</td><td class="num"><input type="text" inputmode="numeric" id="cch-p' + CCH_DEN_P[i] + '" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tp' + CCH_DEN_P[i] + '">—</td></tr>';
-  s += '<tr><td>Monedas (en pesos)</td><td class="num"><input type="text" inputmode="decimal" id="cch-pm" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tpm">—</td></tr>';
-  s += '<tr><th>Dólares</th><th class="num">Cuántos</th><th class="num">Son</th></tr>' +
-       '<tr><td><label for="cch-du"><b>Monto directo en dólares</b></label></td><td class="num" colspan="2"><input type="text" inputmode="decimal" id="cch-du" placeholder="sin contar billetes" style="width:190px;text-align:right" ' + on("input", "cchConteoSuma") + "></td></tr>" +
-       '<tr><td colspan="3" class="muted chico-t">o cuenta los billetes:</td></tr>';
-  for (i = 0; i < CCH_DEN_U.length; i++)
-    s += "<tr><td>Billetes de US$" + CCH_DEN_U[i] + '</td><td class="num"><input type="text" inputmode="numeric" id="cch-u' + CCH_DEN_U[i] + '" style="width:90px;text-align:right" ' + on("input", "cchConteoSuma") + '></td><td class="num" id="cch-tu' + CCH_DEN_U[i] + '">—</td></tr>';
-  s += '</table><div id="cch-res" class="aviso">Según los movimientos debe haber ' + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".</div>" + cchPie("Guardar el conteo", "cchConteoGuardar");
-  cchAbrir(s, "cch-dp");
+  var c = (CCH.d && CCH.d.caja) || {};
+  CCH.calc = { modo: "caja", pesos: num(c.pesos), usd: num(c.usd), inicial: !num(c.movimientos) };
+  cchAbrir("<h2>Cotejar la caja fuerte</h2><div class=\"muted chico-t\">En cada apartado escribe <b>el monto directo</b> o <b>cuenta los billetes</b>: las dos formas valen, pero sólo contando los billetes se ve el desglose. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste. Un apartado que dejes vacío no se toca.</div>" +
+    cchCalcHTML(true) + '<div id="cch-res" class="aviso"></div>' + cchPie("Guardar el cotejo", "cchConteoGuardar"), "cch-dp");
+  cchConteoSuma();
 }
+
+// --- cotejar UN corte: lo contado manda sobre lo que escribio la cajera
+function cchCotejar(folio) {
+  var c = cchCorteDe(folio), ya, t = "";
+  if (!c || c.cancelado || !tiene("cajachica")) return;
+  ya = c.ya_contado || {};
+  CCH.calc = { modo: "corte", folio: folio, pesos: num(c.billetes) + num(c.monedas), usd: num(c.usd) };
+  if (ya.pesos || ya.usd) t = '<div class="aviso azul">La caja fuerte ya se cotejó completa después de este corte' + (ya.pesos && ya.usd ? "" : ya.pesos ? " (los pesos)" : " (los dólares)") + ": ese dinero ya venía contado. Este cotejo corrige el corte, pero <b>no mueve el saldo</b>" + (ya.pesos && ya.usd ? "" : ya.pesos ? " en pesos" : " en dólares") + ".</div>";
+  cchAbrir("<h2>" + (c.cotejo ? "Corregir el cotejo" : "Cotejar") + " · corte " + cchF4(folio) + "</h2>" +
+    '<div class="muted chico-t">' + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + ". Cuenta lo que viene en el corte (sin el fondo ni lo de trapos que se apartó). Si no es lo que escribió la cajera, <b>el monto oficial es el que cuentes</b>.</div>" + t +
+    cchCalcHTML(false, c.cotejo) + '<div id="cch-res" class="aviso"></div>' + cchPie("Guardar el cotejo", "cchCotejoGuardar"), "cch-p1000");
+  cchConteoSuma();
+}
+function cchCotejoGuardar() {
+  var r = cchConteoLeer(), k = CCH.calc || {};
+  if (r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
+  if (!r.lleno) { cchErr("Escribe cuántos billetes hay antes de guardar"); return; }
+  // una moneda que el corte trae y no se conto no se da por cero en silencio (la base tampoco lo acepta)
+  if (!r.hayP && k.pesos) { cchErr("El corte trae " + cchP(k.pesos) + " en pesos: cuéntalos también (o escribe 0)"); return; }
+  if (!r.hayU && k.usd) { cchErr("El corte trae US$" + k.usd + ": cuenta los dólares también (o escribe 0)"); return; }
+  cchMandar("/corte-cotejar", { folio: k.folio, conteo: r.conteo }, "Corte " + cchF4(k.folio) + " cotejado");
+}
+// Lo que falto o sobro contra la hoja de la cajera: "faltaron $20 y US$1"; "" si coincide.
+function cchCotejoDif(x) {
+  var p = num(x.dif_pesos), u = num(x.dif_usd);
+  return (p ? (p > 0 ? "sobraron " : "faltaron ") + cchP(Math.abs(p)) : "") + (p && u ? " y " : "") + (u ? (u > 0 ? "sobraron US$" : "faltaron US$") + Math.abs(u) : "");
+}
+function cchCotejoVer(folio) {
+  var c = cchCorteDe(folio), x, s, dif;
+  if (!c || !c.cotejo) return;
+  x = c.cotejo; dif = cchCotejoDif(x);
+  s = "<h2>Cotejo del corte " + cchF4(folio) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + '</h2><div class="muted chico-t">' + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + ". Lo cotejó " + h(x.por) + " el " + h(fmtFecha(x.en)) + ".</div>" +
+    '<div class="grid2" style="margin-top:10px">' + cchBilletesHTML({ billetes: x.pesos, saldo: x.total_pesos }, false, true) + cchBilletesHTML({ billetes: x.usd, saldo: x.total_usd }, true, true) + "</div>" +
+    '<div class="aviso' + (dif ? "" : " verde") + '" style="margin-top:10px">Contado: <b>' + cchMonto2(x.total_pesos, x.total_usd) + "</b>. La cajera escribió " + cchMonto2(num(c.billetes) + num(c.monedas), c.usd) + ". " + (dif ? "<b>" + dif.charAt(0).toUpperCase() + dif.slice(1) + ".</b>" : "<b>Coincide.</b>") + "</div>" +
+    '<div class="pie">' + (c.cancelado || !tiene("cajachica") ? "" : '<button type="button" ' + act("cchCotejar", folio) + ">Corregir el cotejo…</button>") + '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
+  cchAbrir(s, "cch-cerrar");
+}
+// La celda de la columna Cotejos. Cotejar es de quien tiene Caja chica; desde Vales se ve.
+function cchCotejoCelda(c) {
+  if (c.cotejo) { var p = cchSigno(c.cotejo.dif_pesos), u = cchSigno(c.cotejo.dif_usd, true);
+    return '<button type="button" class="chico" ' + act("cchCotejoVer", c.folio) + ">Ver</button>" + (p || u ? ' <span class="chip ambar" title="Contra lo que escribió la cajera">' + p + (p && u ? " · " : "") + u + "</span>" : ""); }
+  if (c.cancelado) return "—";
+  return tiene("cajachica") ? '<button type="button" class="chico" ' + act("cchCotejar", c.folio) + ">Cotejar</button>" : '<span class="muted">sin cotejar</span>';
+}
+
+// --- el desglose por denominacion
+// Una tabla de billetes con su total. `x` = { billetes, saldo, sin_entradas, sin_salidas, cortes, directo }.
+// soloHay: no pinta las denominaciones en cero (el detalle de un cotejo).
+function cchBilletesHTML(x, usd, soloHay) {
+  var den = usd ? CCH_DEN_U : CCH_DEN_P, b = x.billetes || {}, s, i, n, de = [], l = x.cortes || [], t = "";
+  function m(v) { return usd ? "US$" + h(num(v)) : cchP(v); }
+  s = '<div class="tabla-wrap"><table class="cch-desglose"><tr><th>' + (usd ? "Dólares" : "Pesos") + '</th><th class="num">Cuántos</th><th class="num">Son</th></tr>';
+  for (i = 0; i < den.length; i++) {
+    n = num(b[String(den[i])]);
+    if (!n && soloHay) continue;
+    s += "<tr" + (n ? "" : ' class="muted"') + "><td>" + m(den[i]) + '</td><td class="num">' + h(n) + '</td><td class="num">' + (n ? m(n * den[i]) : "—") + "</td></tr>";
+  }
+  if (!usd && (num(b.monedas) || !soloHay)) s += "<tr" + (num(b.monedas) ? "" : ' class="muted"') + '><td>Monedas</td><td class="num"></td><td class="num">' + (num(b.monedas) ? m(b.monedas) : "—") + "</td></tr>";
+  if (num(x.sin_entradas)) {
+    for (i = 0; i < l.length; i++) t += (i ? ", " : "") + cchF4(l[i]);
+    if (l.length) de.push((l.length === 1 ? "corte " : "cortes ") + t + " sin cotejar");
+    if (x.directo) de.push("se cotejó por monto directo");
+    s += '<tr><td colspan="2">Sin desglosar' + (de.length ? ' <span class="muted chico-t">(' + de.join("; ") + ")</span>" : "") + '</td><td class="num">' + m(x.sin_entradas) + "</td></tr>";
+  }
+  if (num(x.sin_salidas)) s += '<tr><td colspan="2">Salió sin decir qué billetes</td><td class="num" style="color:var(--rojo)">−' + m(x.sin_salidas) + "</td></tr>";
+  return s + '<tr class="cch-suma"><td colspan="2">Total</td><td class="num">' + m(x.saldo) + "</td></tr></table></div>";
+}
+function cchDesgloseHTML(d) {
+  var g = d.desglose, p, u, s, q, f;
+  if (!g || !g.pesos || !g.usd) return "";
+  p = g.pesos; u = g.usd;
+  // cada moneda puede venir de un cotejo distinto: se dice el mas viejo de los dos
+  q = !p.cotejo_en ? u : !u.cotejo_en ? p : new Date(p.cotejo_en) <= new Date(u.cotejo_en) ? p : u;
+  f = q.cotejo_en ? "último cotejo: " + h(fmtFecha(q.cotejo_en)) + " por " + h(q.cotejo_quien) : "todavía sin cotejo";
+  s = '<div class="card" style="margin-bottom:12px"><h2>Qué billetes hay en la caja fuerte <span class="mini">— ' + f + ", más los cortes cotejados y menos los retiros</span></h2>" +
+      '<div class="grid2">' + cchBilletesHTML(p, false) + cchBilletesHTML(u, true) + "</div>";
+  if (num(p.sin_salidas) || num(u.sin_salidas))
+    s += '<div class="aviso" style="margin-top:10px">Salieron ' + (num(p.sin_salidas) ? cchP(p.sin_salidas) : "") + (num(p.sin_salidas) && num(u.sin_salidas) ? " y " : "") + (num(u.sin_salidas) ? "US$" + h(num(u.sin_salidas)) : "") +
+         " sin decir qué billetes: esa cuenta no está al día. Coteja la caja fuerte para corregirla.</div>";
+  return s + "</div>";
+}
+
 function cchConteoTexto(id) { var el = document.getElementById(id); return el ? recortar(el.value) : ""; }
 // Las casillas de billetes de un apartado: sus ids.
 function cchConteoIds(usd) {
@@ -5265,26 +5381,46 @@ function cchConteoLeer() {
   r.lleno = r.hayP || r.hayU;
   return r;
 }
+// El renglon de abajo: la suma de lo tecleado y contra que se compara, segun lo que se este contando.
 function cchConteoSuma() {
   cchConteoBloquea();
-  var c = (CCH.d && CCH.d.caja) || {}, r = cchConteoLeer(), el = document.getElementById("cch-res"), debe = "Según los movimientos debe haber " + cchP(c.pesos) + " y US$" + h(num(c.usd)) + ".";
-  // un apartado que no se conto no tiene diferencia: se queda como esta
-  var dp = r.hayP ? Math.round((r.pesos - num(c.pesos)) * 100) / 100 : 0, du = r.hayU ? Math.round((r.usd - num(c.usd)) * 100) / 100 : 0, igual = !dp && !du;
+  var k = CCH.calc || {}, r = cchConteoLeer(), el = document.getElementById("cch-res"), retiro = k.modo === "retiro", corte = k.modo === "corte", debe, cuanto, dif, igual, dp, du;
   if (!el) return;
+  debe = retiro ? "En la caja fuerte hay " + cchMonto2(k.pesos, k.usd) + "." : corte ? "La cajera escribió " + cchMonto2(k.pesos, k.usd) + "." : "Según los movimientos debe haber " + cchMonto2(k.pesos, k.usd) + ".";
+  // la suma de cada moneda, pegada a sus casillas: el resumen de abajo queda fuera de la vista al teclear
+  var sp = document.getElementById("cch-sp"), su = document.getElementById("cch-su");
+  if (sp) sp.textContent = r.hayP ? cchP(r.pesos) : "—";
+  if (su) su.textContent = r.hayU ? "US$" + r.usd : "—";
   if (r.mal || r.malDirecto) { el.className = "aviso rojo"; el.innerHTML = r.malDirecto ? "El monto directo no es un número." : "Hay una casilla que no es un número entero."; return; }
   if (!r.lleno) { el.className = "aviso"; el.innerHTML = debe; return; }
+  cuanto = "<b>" + (r.hayP && r.hayU ? cchP(r.pesos) + " y US$" + r.usd : r.hayP ? cchP(r.pesos) : "US$" + r.usd) + "</b>";
+  if (retiro) {
+    dp = Math.round((k.pesos - r.pesos) * 100) / 100; du = Math.round((k.usd - r.usd) * 100) / 100;
+    el.className = "aviso" + (dp < 0 || du < 0 ? " rojo" : "");
+    el.innerHTML = "Se retira: " + cuanto + ". " + (dp < 0 || du < 0 ? debe : "Quedan " + cchMonto2(dp, du) + ".");
+    return;
+  }
+  // un apartado que no se conto no tiene diferencia: se queda como esta
+  dp = r.hayP ? Math.round((r.pesos - k.pesos) * 100) / 100 : 0; du = r.hayU ? Math.round((r.usd - k.usd) * 100) / 100 : 0; igual = !dp && !du;
+  dif = (dp ? (dp > 0 ? "sobran " : "faltan ") + cchP(Math.abs(dp)) : "") + (dp && du ? " y " : "") + (du ? (du > 0 ? "sobran US$" : "faltan US$") + Math.abs(du) : "");
+  if (corte) {
+    // en un corte no hay "no se toca": lo que trae y no se ha contado, falta por contar
+    var falta = !r.hayP && k.pesos ? "los pesos" : !r.hayU && k.usd ? "los dólares" : "";
+    el.className = "aviso" + (igual && !falta ? " verde" : "");
+    el.innerHTML = "Contado: " + cuanto + ". " + debe + "<br>" + (falta ? "Falta contar " + falta + "." : igual ? "<b>Coincide.</b>" : "<b>Diferencia:</b> " + dif + ". Al guardar, el corte queda con lo contado.");
+    return;
+  }
   el.className = "aviso" + (igual ? " verde" : "");
-  el.innerHTML = "Contado: <b>" + (r.hayP && r.hayU ? cchP(r.pesos) + " y US$" + r.usd : r.hayP ? cchP(r.pesos) : "US$" + r.usd) + "</b>" +
-    (r.hayP && r.hayU ? "" : r.hayP ? " en pesos; los dólares no se tocan" : " en dólares; los pesos no se tocan") + ". " + debe + "<br>" +
-    (!num(c.movimientos) ? "Es el <b>conteo inicial</b>: con esto arranca la caja fuerte." :
-     igual ? "<b>Coincide.</b>" : "<b>Diferencia:</b> " + (dp ? (dp > 0 ? "sobran " : "faltan ") + cchP(Math.abs(dp)) : "") + (dp && du ? " y " : "") + (du ? (du > 0 ? "sobran US$" : "faltan US$") + Math.abs(du) : "") + ". Al guardar queda anotada como ajuste.");
+  el.innerHTML = "Contado: " + cuanto + (r.hayP && r.hayU ? "" : r.hayP ? " en pesos; los dólares no se tocan" : " en dólares; los pesos no se tocan") + ". " + debe + "<br>" +
+    (k.inicial ? "Es el <b>conteo inicial</b>: con esto arranca la caja fuerte." :
+     igual ? "<b>Coincide.</b>" : "<b>Diferencia:</b> " + dif + ". Al guardar queda anotada como ajuste.");
 }
 function cchConteoGuardar() {
   var r = cchConteoLeer();
   if (r.malDirecto) { cchErr("El monto directo no es un número"); return; }
   if (r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
   if (!r.lleno) { cchErr("Escribe cuánto hay, o cuántos billetes hay, antes de guardar"); return; }
-  cchMandar("/caja-conteo", { conteo: r.conteo }, "Conteo guardado");
+  cchMandar("/caja-conteo", { conteo: r.conteo }, "Cotejo guardado");
 }
 function cchDescuento() {
   var tc = (CCH.d && CCH.d.tc) || {};
@@ -5593,7 +5729,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   valAplicar: valAplicar, valPreset: valPreset, valFiltro: valFiltro, valBuscar: valBuscar, valCorregir: valCorregir, valTipoCambio: valTipoCambio, valCorrSucio: valCorrSucio, valCorregirMandar: valCorregirMandar,
   cchMes: cchMes, cchFiltro: cchFiltro, cchCorte: cchCorte, cchValeVer: cchValeVer, cchDescuento: cchDescuento, cchDescuentoGuardar: cchDescuentoGuardar,
   cchNominaPagada: cchNominaPagada, cchNominaPagadaGuardar: cchNominaPagadaGuardar, cchNominaNoPagada: cchNominaNoPagada, cchNominaNoPagadaGuardar: cchNominaNoPagadaGuardar,
-  cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
+  cchCotejar: cchCotejar, cchCotejoGuardar: cchCotejoGuardar, cchCotejoVer: cchCotejoVer, cchRetiro: cchRetiro, cchRetiroTodo: cchRetiroTodo, cchRetiroGuardar: cchRetiroGuardar, cchConteo: cchConteo, cchConteoSuma: cchConteoSuma, cchConteoGuardar: cchConteoGuardar,
   cchFolioCancelar: cchFolioCancelar, cchFolioCancelarGuardar: cchFolioCancelarGuardar, cchValeCancelar: cchValeCancelar, cchValeCancelarGuardar: cchValeCancelarGuardar,
   cchCorteAnular: cchCorteAnular, cchCorteAnularGuardar: cchCorteAnularGuardar };
 function despachar(e, tipoEvento) {
