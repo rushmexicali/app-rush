@@ -458,7 +458,7 @@ function leerVale(url, paraCorte) {
     for (i = 0; i < dm.length; i++) if (dm[i] !== null && dm[i] !== undefined && Number(dm[i]) > 0) duda.push(Number(dm[i]));
     VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
            empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
-           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, tick: tick };
+           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, tick: tick, dudaFecha: !!d.duda_fecha, fechaOk: null };
     olvidarBorradorVale();
     (function (P) { girarFoto(url, d.arriba, 0.72, function (u) { fotoGirada(P, u, url); }); })(VA);
     fechaPorOmision(VA, VA.rev);
@@ -483,6 +483,12 @@ function valePideHTML(V) {
     return '<div class="aviso a"><b>El corte pide el vale ' + esc(V.esperado) + "</b> y éste es el " + esc(v.folio) + ". Revisa el folio o toma la foto del otro.</div>";
   return "";
 }
+// (302) ¿Falta confirmar la fecha? Si la lectura dudo de ella (dudaFecha: se apaga al tocarla o al
+// confirmarla), o si la base dice que es de hace mas de un mes y esa misma fecha no se ha confirmado.
+function pideFecha(V) {
+  return !!V.dudaFecha || (!!(V.rev && V.rev.confirmar_fecha) && V.fechaOk !== V.vale.fecha);
+}
+function diaAnio(iso) { return diaTxt(iso) + " de " + String(iso).slice(0, 4); }
 function valeAbajoHTML(V) {
   var r = V.rev || {}, avisos = r.avisos || [], n = V.noGuardo, h = "", i;
   if (V.duda) {
@@ -491,6 +497,12 @@ function valeAbajoHTML(V) {
     h += "</div></div>";
   }
   for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
+  if (pideFecha(V) && V.vale.fecha) {
+    h += '<div class="aviso a"><b>' + (V.dudaFecha ? "No estoy seguro de la fecha." : "Esa fecha es de hace más de un mes.") + "</b> ¿De qué día es el vale?" +
+         '<div class="dos"><button onclick="eligeFecha(\'' + esc(V.vale.fecha) + '\')">' + diaAnio(V.vale.fecha) + "</button>" +
+         (r.hoy && r.hoy !== V.vale.fecha ? '<button onclick="eligeFecha(\'' + esc(r.hoy) + '\')">Hoy, ' + diaAnio(r.hoy) + "</button>" : "") +
+         "</div>Si es otro día, cámbialo arriba, en Fecha.</div>";
+  }
   if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
   else if (r.fallo) {
     // La revision no llego (sin red, tardo demasiado): siempre hay como reintentar (C-1).
@@ -508,7 +520,7 @@ function valeAbajoHTML(V) {
   }
   // (281) Mientras la evidencia sube no se guarda: las dos fotos van juntas.
   if (evidSubiendo(V)) h += '<div class="muted centro" style="margin-bottom:10px">Espera a que termine de subir ' + EXTRA[extraSubiendo(V, "evid") ? "evid" : "tick"].espera + "…</div>";
-  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || r.fallo || V.duda || !V.rev || evidSubiendo(V) ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
+  h += '<button class="grande b-verde"' + (V.revisando || r.bloquea || r.fallo || V.duda || pideFecha(V) || !V.rev || evidSubiendo(V) ? " disabled" : "") + ' onclick="guardarVale()">Está bien, guardar</button>';
   return h;
 }
 
@@ -672,7 +684,7 @@ function guardarBorradorVale() {
     if (!V || V.paraCorte) { localStorage.removeItem("rush_vales_vale"); return; }
     localStorage.setItem("rush_vales_vale", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null,
       vale: V.vale, lectura: V.lectura, notas: V.notas, candidatos: V.candidatos, empleado_leido: V.empleado_leido, duda: V.duda,
-      leido: V.leido, original: V.original, tocoFecha: !!V.tocoFecha,
+      leido: V.leido, original: V.original, tocoFecha: !!V.tocoFecha, dudaFecha: !!V.dudaFecha, fechaOk: V.fechaOk || null,
       evids: evidListas(V), tick: extraLista(V, "tick") ? V.tick.path : null }));
   } catch (e) {}
 }
@@ -693,7 +705,7 @@ function recuperarVale() {
   if (!d || !d.vale || !d.en || new Date().getTime() - d.en > 20 * 60 * 1000 || (d.de && INI && d.de !== INI.quien)) return false;
   VA = { vale: d.vale, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [], empleado_leido: d.empleado_leido || null,
          duda: d.duda || null, rev: null, foto: null, paraCorte: false, esperado: null, leido: d.leido !== false, original: d.original || JSON.stringify(d.vale),
-         tocoFecha: !!d.tocoFecha, retomado: true,
+         tocoFecha: !!d.tocoFecha, dudaFecha: !!d.dudaFecha, fechaOk: d.fechaOk || null, retomado: true,
          evids: evidsDeBorrador(d),
          tick: d.tick ? { estado: "lista", url: null, path: d.tick, error: null, n: 0 } : null };
   revisarVale(true);
@@ -754,12 +766,21 @@ function cambioVale(campo, valor) {
   if (campo === "folio" || campo === "monto" || campo === "persona") v[campo] = num(valor);
   else v[campo] = valor === "" ? null : valor;
   if (campo === "monto") VA.duda = null;
-  if (campo === "fecha") VA.tocoFecha = true;
+  if (campo === "fecha") { VA.tocoFecha = true; VA.dudaFecha = false; }   // escribirla a mano es corregirla
   if (campo === "tipo") { if (valor === "gasto" || valor === "otro") { v.persona = null; if (!v.categoria) v.categoria = "otro"; } }
   VA.noGuardo = null;
   revisarVale(campo === "tipo" || campo === "persona");   // estos dos cambian las casillas que hay
 }
 function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(true); }
+// (302) La cajera dice de que dia es: la leida, o la de hoy. Confirmar la que ya estaba no es corregir.
+function eligeFecha(f) {
+  var V = VA;
+  if (!V) return;
+  V.dudaFecha = false; V.fechaOk = f;
+  if (V.vale.fecha === f) { if (EN === "vale") retocarVale(); return; }
+  V.vale.fecha = f; V.tocoFecha = true;
+  revisarVale(true);
+}
 // Cancelar: el vale se suelta ANTES de volver, para que su revision en vuelo no
 // reaparezca encima del corte (C-7).
 function dejarVale() {
@@ -812,7 +833,7 @@ function valeGuardado(V, d) {
 }
 function guardarVale() {
   var V = VA, cuerpo;
-  if (ENVIANDO || !V || V.revisando || V.duda || !V.rev || V.rev.bloquea || V.rev.fallo || evidSubiendo(V)) return;
+  if (ENVIANDO || !V || V.revisando || V.duda || pideFecha(V) || !V.rev || V.rev.bloquea || V.rev.fallo || evidSubiendo(V)) return;
   cuerpo = JSON.parse(JSON.stringify(V.vale));
   cuerpo.lectura = V.lectura;
   // (281) La evidencia viaja solo si de verdad se subio; una que fallo no detiene el vale.
