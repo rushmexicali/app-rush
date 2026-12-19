@@ -458,7 +458,7 @@ function leerVale(url, paraCorte) {
     for (i = 0; i < dm.length; i++) if (dm[i] !== null && dm[i] !== undefined && Number(dm[i]) > 0) duda.push(Number(dm[i]));
     VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
            empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
-           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, tick: tick, dudaFecha: !!d.duda_fecha, fechaOk: null };
+           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, tick: tick, dudaFecha: !!d.duda_fecha, fechaOk: null, hoy: (d.revision && d.revision.hoy) || null };
     olvidarBorradorVale();
     (function (P) { girarFoto(url, d.arriba, 0.72, function (u) { fotoGirada(P, u, url); }); })(VA);
     fechaPorOmision(VA, VA.rev);
@@ -490,7 +490,7 @@ function pideFecha(V) {
 }
 function diaAnio(iso) { return diaTxt(iso) + " de " + String(iso).slice(0, 4); }
 function valeAbajoHTML(V) {
-  var r = V.rev || {}, avisos = r.avisos || [], n = V.noGuardo, h = "", i;
+  var r = V.rev || {}, avisos = r.avisos || [], n = V.noGuardo, h = "", i, hoy = r.hoy || V.hoy;   // (C1) "Hoy" sale aunque esta revision no lo traiga
   if (V.duda) {
     h += '<div class="aviso a"><b>No estoy seguro del monto.</b> ¿Cuál es?<div class="dos">';
     for (i = 0; i < V.duda.length; i++) h += '<button onclick="eligeMonto(' + Number(V.duda[i]) + ')">' + p(V.duda[i]) + "</button>";
@@ -500,7 +500,7 @@ function valeAbajoHTML(V) {
   if (pideFecha(V) && V.vale.fecha) {
     h += '<div class="aviso a"><b>' + (V.dudaFecha ? "No estoy seguro de la fecha." : "Esa fecha es de hace más de un mes.") + "</b> ¿De qué día es el vale?" +
          '<div class="dos"><button onclick="eligeFecha(\'' + esc(V.vale.fecha) + '\')">' + diaAnio(V.vale.fecha) + "</button>" +
-         (r.hoy && r.hoy !== V.vale.fecha ? '<button onclick="eligeFecha(\'' + esc(r.hoy) + '\')">Hoy, ' + diaAnio(r.hoy) + "</button>" : "") +
+         (hoy && hoy !== V.vale.fecha ? '<button onclick="eligeFecha(\'' + esc(hoy) + '\')">Hoy, ' + diaAnio(hoy) + "</button>" : "") +
          "</div>Si es otro día, cámbialo arriba, en Fecha.</div>";
   }
   if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
@@ -804,7 +804,7 @@ function revisarVale(entera) {
   llamar("/vale-revisar", { vale: V.vale }).then(function (d) {
     var llena;
     if (mi !== PASO || VA !== V) return;
-    V.revisando = false; V.rev = d;
+    V.revisando = false; V.rev = d; if (d && d.hoy) V.hoy = d.hoy;   // (C1) el ultimo "hoy" del servidor se recuerda
     // Se intento guardar y la respuesta se perdio: si la base dice que ESE vale ya
     // lo subio esta misma cajera hoy, con el mismo tipo y monto, si quedo (C-1).
     if (d.repetido && d.ya_guardado && V.intento !== undefined && V.intento !== null && Number(V.intento) === Number(V.vale.folio)) {

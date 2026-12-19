@@ -5075,7 +5075,7 @@ function cchCorteDe(folio) { var l = (VISTA && VISTA.n === "vales" ? VAL.d && VA
 // que esta a la vista (C-11). Y `foco` es el id de quien recibe el foco: abrir() enfoca el primer
 // control, que en el detalle de un vale era "Cancelar este vale…" y en el retiro "Retirar todo" (C-16).
 function cchAbrir(html, foco) {
-  ACC = { cch: true };
+  ACC = { cch: true }; CCH.enviando = false; CCH.comprobando = false;
   abrir(html);
   var el = foco ? document.getElementById(foco) : null;
   if (el && el.focus) el.focus();
@@ -5374,16 +5374,16 @@ function cchMandar(ruta, cuerpo, listo, cfg) {
   // el boton y el renglon de error son los del modal que manda: si ya no esta a la vista
   // (segundo envio de cchDescuentoGuardar), no se tocan los del modal que haya
   var b = !!cfg && ACC === cfg ? document.getElementById("cch-ok") : null;
-  if (b) b.disabled = true;
+  if (b) { b.disabled = true; CCH.enviando = true; }   // (D2) mientras viaja, nadie vuelve a prender el boton
   if (!!cfg && ACC === cfg) cchErr("");
   accion(ruta, cuerpo).then(function (d) {
-    var mismo = !!cfg && ACC === cfg, mal = !d || d.ok === false;
-    if (b) b.disabled = false;
-    if (!mismo) { toast(mal ? "No se guardó: " + ((d && d.error) || "la base no lo aceptó") : listo); cchRefrescar(); return; }
+    var mismo = !!cfg && ACC === cfg, mal = !d || d.ok === false, dicho = typeof listo === "function" ? listo(d || {}) : listo;
+    if (b) { b.disabled = false; CCH.enviando = false; }
+    if (!mismo) { toast(mal ? "No se guardó: " + ((d && d.error) || "la base no lo aceptó") : dicho); cchRefrescar(); return; }
     if (mal) { cchErr((d && d.error) || "No se guardó"); return; }
-    cerrar(); toast(listo); cchRefrescar();
+    cerrar(); toast(dicho); cchRefrescar();
   }, function (e) {
-    if (b) b.disabled = false;
+    if (b) { b.disabled = false; CCH.enviando = false; }
     if (e && e.message === "codigo") return;
     var t = "No se guardó: " + (e && e.message ? e.message : "sin conexión");
     if (!!cfg && ACC === cfg) cchErr(t); else { toast(t); cchRefrescar(); }
@@ -5489,13 +5489,14 @@ function cchPagoSuma() {
   if (!el) return null;
   if (sp) sp.textContent = cchP(r.pesos);
   if (su) su.textContent = "US$" + r.usd;
-  if (r.mal) { el.className = "aviso rojo"; el.innerHTML = "Hay una casilla que no es un número entero."; if (b) { b.disabled = false; b.textContent = "Pagar la nómina"; } return { r: r, falta: 0 }; }
+  if (r.mal) { el.className = "aviso rojo"; el.innerHTML = "Hay una casilla que no es un número entero."; if (b && !CCH.enviando) { b.disabled = false; b.textContent = "Pagar la nómina"; } return { r: r, falta: 0 }; }
   vale = r.pesos + Math.round(r.usd * num(d.tc) * 100) / 100; dif = Math.round((vale - num(d.efectivo)) * 100) / 100;
   t = "Sacas <b>" + cchP(r.pesos) + (r.usd ? " y US$" + r.usd : "") + "</b>" + (r.usd ? " (" + cchP(vale) + " en total)" : "") + ". ";
   el.className = "aviso " + (dif < 0 ? "rojo" : "verde");
   el.innerHTML = t + (dif < 0 ? "<b>Faltan " + cchP(-dif) + "</b> para completar la nómina." : dif < 1 ? "<b>Completa la nómina.</b>" : "Completa la nómina y sobran " + cchP(dif) + ".") + " En la caja quedan " + cchMonto2(Math.round((num(d.pesos.saldo) - r.pesos) * 100) / 100, num(d.usd.saldo) - r.usd) + ".";
   // pagar sin completar solo se ofrece cuando la caja de verdad no alcanza (la base exige lo mismo)
-  if (b) { b.disabled = -dif > num(d.falta) + 1; b.textContent = b.disabled ? "Faltan " + cchP(-dif) + " por sacar" : dif < 0 ? "Pagar así y poner " + cchP(-dif) + " de otro lado" : "Pagar la nómina"; }
+  // (D2) con un pago en vuelo el boton se queda apagado: teclear una casilla lo volvia a prender
+  if (b && !CCH.enviando) { b.disabled = -dif > num(d.falta) + 1; b.textContent = b.disabled ? "Faltan " + cchP(-dif) + " por sacar" : dif < 0 ? "Pagar así y poner " + cchP(-dif) + " de otro lado" : "Pagar la nómina"; }
   return { r: r, falta: dif < 0 ? -dif : 0 };
 }
 function cchPagoGuardar() {
@@ -5592,6 +5593,37 @@ function cchConteo() {
   cchAbrir("<h2>Cotejar la caja fuerte</h2><div class=\"muted chico-t\">En cada apartado escribe <b>el monto directo</b> o <b>cuenta los billetes</b>: las dos formas valen, pero sólo contando los billetes se ve el desglose. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste. Un apartado que dejes vacío no se toca.</div>" +
     cchCalcHTML(true) + '<div id="cch-res" class="aviso"></div>' + cchPie("Guardar el cotejo", "cchConteoGuardar"), "cch-dp");
   cchConteoSuma();
+  cchSaldoVivo();
+}
+// (auditoria del 19/dic, D1) El "debe haber" de la ventana salia de lo que la pestaña trajo la ultima
+// vez que se pinto, y Caja chica no se vuelve a pedir sola: si mientras tanto una cajera subia un
+// corte, la ventana decia "Coincide" y la base anotaba un ajuste por ese deposito. Ahora el saldo se
+// vuelve a pedir al ABRIR la ventana y otra vez justo antes de GUARDAR. `despues(cambio)`: true si el
+// saldo ya no es el que la ventana mostraba, false si es el mismo, null si no se pudo consultar.
+function cchSaldoVivo(despues) {
+  var cfg = ACC, mes = CCH.mes, rg;
+  if (!esMes(mes)) { if (despues) despues(null); return; }
+  rg = mesRango(mes);
+  pedirJSON("/caja-chica?desde=" + rg.desde + "&hasta=" + rg.hasta).then(function (d) {
+    var k = CCH.calc, c, cambio;
+    if (ACC !== cfg || !k || k.modo !== "caja") return;       // esa ventana ya no es la que esta a la vista
+    if (!d || !d.caja || !d.tc || !d.faltan) { if (despues) despues(null); return; }
+    c = d.caja; cambio = Math.abs(num(c.pesos) - k.pesos) > 0.004 || Math.abs(num(c.usd) - k.usd) > 0.004;
+    if (CCH.mes === mes) CCH.d = d;
+    k.pesos = num(c.pesos); k.usd = num(c.usd); k.inicial = !num(c.movimientos);
+    cchConteoSuma();
+    if (despues) despues(cambio);
+  }, function (e) {
+    if (ACC !== cfg || (e && e.message === "codigo")) return;
+    if (despues) despues(null);
+  });
+}
+// Lo que la BASE dice que anoto: el aviso ya no es un "Cotejo guardado" a secas.
+function cchConteoListo(d) {
+  var dp = num(d.dif_pesos), du = num(d.dif_usd);
+  if (d.primero) return "Cotejo guardado: es el conteo inicial";
+  if (!dp && !du) return "Cotejo guardado: coincide con los movimientos";
+  return "Cotejo guardado. Quedó un ajuste de " + cchSigno(dp) + (dp && du ? " y " : "") + cchSigno(du, true);
 }
 
 // --- cotejar UN corte: lo contado manda sobre lo que escribio la cajera
@@ -5777,7 +5809,19 @@ function cchConteoGuardar() {
   if (r.malDirecto) { cchErr("El monto directo no es un número"); return; }
   if (r.mal) { cchErr("Hay una casilla que no es un número entero"); return; }
   if (!r.lleno) { cchErr("Escribe cuánto hay, o cuántos billetes hay, antes de guardar"); return; }
-  cchMandar("/caja-conteo", { conteo: r.conteo }, "Cotejo guardado");
+  // (D1) antes de guardar se comprueba que el saldo siga siendo el que la ventana mostro
+  if (CCH.comprobando || CCH.enviando) return;
+  var b = document.getElementById("cch-ok");
+  CCH.comprobando = true; if (b) b.disabled = true; cchErr("");
+  cchSaldoVivo(function (cambio) {
+    var x;
+    CCH.comprobando = false; if (b) b.disabled = false;
+    if (cambio === null) { cchErr("No se pudo comprobar el saldo de la caja antes de guardar. Intenta otra vez."); return; }
+    if (cambio) { cchErr("Mientras contabas cambió el saldo de la caja fuerte (entró un corte u otro movimiento). Revisa la diferencia de arriba y vuelve a guardar."); return; }
+    x = cchConteoLeer();
+    if (x.mal || x.malDirecto || !x.lleno) return;
+    cchMandar("/caja-conteo", { conteo: x.conteo }, cchConteoListo);
+  });
 }
 function cchDescuento() {
   var tc = (CCH.d && CCH.d.tc) || {};
