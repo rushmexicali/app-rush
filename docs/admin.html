@@ -5118,11 +5118,22 @@ function cchCortesHTML(cortes, vacio) {
       // (266) Un corte anulado sigue en la lista, marcado: ni "cuadra" ni "pendientes".
       s += '<tr class="click' + (c.cancelado ? " apagada" : "") + '" ' + act("cchCorte", c.folio) + '><td><button type="button" class="enlace" title="Ver el detalle del corte"><b>' + cchF4(c.folio) + "</b></button></td><td>" + h(fmtFecha(c.fecha)) + "</td><td>" + h(c.cajera) + '</td><td class="num">' + cchP(c.efectivo) +
            '</td><td class="num">' + cchP(c.salidas) + '</td><td class="num">' + cchP(c.total_corte) + '</td><td class="num">' + cchP(c.sistema) + '</td><td class="num">' + (dif ? cchSigno(dif) : "$0") +
-           '</td><td class="num">' + cchP(c.trapos) + '</td><td style="white-space:nowrap">' + cchCotejoCelda(c) + "</td><td>" + (c.cancelado ? '<span class="chip rojo">Anulado</span>' : ok ? '<span class="chip verde">Cuadra</span>' : '<span class="chip ambar">' + pl((c.pendientes || []).length, "pendiente", "pendientes") + "</span>") + cchSinFoto(c) + "</td></tr>";
+           '</td><td class="num">' + cchP(c.trapos) + '</td><td style="white-space:nowrap">' + cchCotejoCelda(c) + "</td><td>" + cchEstadoCorte(c) + cchSinFoto(c) + "</td></tr>";
     }
     s += "</table></div>";
   }
   return s + "</div>";
+}
+// (303) El estado de un corte. La base dice cuanto sobra o falta APARTE de los trapos (`descuadre`) y cuantos
+// pendientes son de otra cosa (`pendientes_otros`): la ficha dice cual es el problema, no solo que hay uno.
+// Sin esos dos datos (una respuesta de antes de la 303) cae a contar los pendientes, como siempre.
+function cchEstadoCorte(c) {
+  var n = (c.pendientes || []).length, d = num(c.descuadre), o = c.pendientes_otros == null ? (d ? Math.max(n - 1, 0) : n) : num(c.pendientes_otros), s = "";
+  if (c.cancelado) return '<span class="chip rojo">Anulado</span>';
+  if (d) s += '<span class="chip ambar" title="Aparte de lo cobrado de trapos">' + (d > 0 ? "Sobran " : "Faltan ") + cchP(Math.abs(d)) + "</span>";
+  if (o) s += (s ? " " : "") + '<span class="chip ambar">' + pl(o, "pendiente", "pendientes") + "</span>";
+  if (!s && n) s = '<span class="chip ambar">' + pl(n, "pendiente", "pendientes") + "</span>";
+  return s || '<span class="chip verde">Cuadra</span>';
 }
 
 function cchHTML(v, d) {
@@ -5299,7 +5310,7 @@ function cchCorte(folio) {
   s = "<h2>Corte " + cchF4(c.folio) + " · " + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + "</h2>" + cchFoto("corte", c.folio, c.foto, c.foto_caducada);
   if (c.cancelado) s += '<div class="aviso rojo"><b>Corte anulado</b>' + (c.cancelado_por ? " por " + h(c.cancelado_por) : "") + (c.cancelado_nota ? ": " + h(c.cancelado_nota) : "") + ". Su depósito salió de la caja fuerte y sus vales quedaron sin corte.</div>";
   for (i = 0; i < (c.pendientes || []).length; i++) s += '<div class="aviso">' + h(c.pendientes[i]) + "</div>";
-  if (c.cotejo) s += '<div class="aviso azul">Cotejado por ' + h(c.cotejo.por) + " el " + h(fmtFecha(c.cotejo.en)) + (cchCotejoDif(c.cotejo) ? ": <b>" + cchCotejoDif(c.cotejo) + "</b> contra lo que escribió la cajera" : ": coincide") + '. <button type="button" class="enlace" ' + act("cchCotejoVer", c.folio) + ">Ver los billetes</button></div>";
+  if (c.cotejo) s += '<div class="aviso azul">Cotejado por ' + h(c.cotejo.por) + " el " + h(fmtFecha(c.cotejo.en)) + (cchCotejoDif(c.cotejo) ? ": <b>" + cchCotejoDif(c.cotejo) + "</b> contra lo que escribió la cajera." + cchCotejoTrapos(c.cotejo) : ": coincide.") + ' <button type="button" class="enlace" ' + act("cchCotejoVer", c.folio) + ">Ver los billetes</button></div>";
   s += '<dl class="kv" style="grid-template-columns:1fr auto">';
   // (298) Cotejado: arriba va lo contado, que es lo oficial; lo que escribio la cajera se conserva y se dice.
   if (c.cotejo) s += cchLinea("<b>Contado en el cotejo</b>", "<b>" + cchMonto2(c.cotejo.total_pesos, c.cotejo.total_usd) + (num(c.cotejo.total_usd) ? " a " + h(c.cotejo.tc) : "") + "</b>");
@@ -5609,20 +5620,26 @@ function cchCotejoDif(x) {
   var p = num(x.dif_pesos), u = num(x.dif_usd);
   return (p ? (p > 0 ? "sobraron " : "faltaron ") + cchP(Math.abs(p)) : "") + (p && u ? " y " : "") + (u ? (u > 0 ? "sobraron US$" : "faltaron US$") + Math.abs(u) : "");
 }
+// (303) La diferencia del cotejo es justo lo cobrado de trapos: se dice, para que no se lea como descuadre.
+function cchCotejoTrapos(x) {
+  return x && x.es_trapos === true ? " Es lo cobrado de trapos" + (num(x.dif_pesos) > 0 ? ": venía con el efectivo y no en la hoja." : ": la hoja lo contaba y ya no venía con el efectivo.") : "";
+}
 function cchCotejoVer(folio) {
   var c = cchCorteDe(folio), x, s, dif;
   if (!c || !c.cotejo) return;
   x = c.cotejo; dif = cchCotejoDif(x);
   s = "<h2>Cotejo del corte " + cchF4(folio) + (c.cancelado ? ' <span class="chip rojo">Anulado</span>' : "") + '</h2><div class="muted chico-t">' + h(c.cajera) + " · " + h(fmtFecha(c.fecha)) + ". Lo cotejó " + h(x.por) + " el " + h(fmtFecha(x.en)) + ".</div>" +
     '<div class="grid2" style="margin-top:10px">' + cchBilletesHTML({ billetes: x.pesos, saldo: x.total_pesos }, false, true) + cchBilletesHTML({ billetes: x.usd, saldo: x.total_usd }, true, true) + "</div>" +
-    '<div class="aviso' + (dif ? "" : " verde") + '" style="margin-top:10px">Contado: <b>' + cchMonto2(x.total_pesos, x.total_usd) + "</b>. La cajera escribió " + cchMonto2(num(c.billetes) + num(c.monedas), c.usd) + ". " + (dif ? "<b>" + dif.charAt(0).toUpperCase() + dif.slice(1) + ".</b>" : "<b>Coincide.</b>") + "</div>" +
+    '<div class="aviso' + (dif && !x.es_trapos ? "" : " verde") + '" style="margin-top:10px">Contado: <b>' + cchMonto2(x.total_pesos, x.total_usd) + "</b>. La cajera escribió " + cchMonto2(num(c.billetes) + num(c.monedas), c.usd) + ". " + (dif ? "<b>" + dif.charAt(0).toUpperCase() + dif.slice(1) + ".</b>" + cchCotejoTrapos(x) : "<b>Coincide.</b>") + "</div>" +
     '<div class="pie">' + (c.cancelado || !tiene("cajachica") ? "" : '<button type="button" ' + act("cchCotejar", folio) + ">Corregir el cotejo…</button>") + '<button type="button" id="cch-cerrar" ' + act("cerrar") + ">Cerrar</button></div>";
   cchAbrir(s, "cch-cerrar");
 }
 // La celda de la columna Cotejos. Cotejar es de quien tiene Caja chica; desde Vales se ve.
 function cchCotejoCelda(c) {
-  if (c.cotejo) { var p = cchSigno(c.cotejo.dif_pesos), u = cchSigno(c.cotejo.dif_usd, true);
-    return '<button type="button" class="chico" ' + act("cchCotejoVer", c.folio) + ">Ver</button>" + (p || u ? ' <span class="chip ambar" title="Contra lo que escribió la cajera">' + p + (p && u ? " · " : "") + u + "</span>" : ""); }
+  // (303) Si lo contado difiere de la hoja justo en lo cobrado de trapos, no es un descuadre: va en verde y lo dice.
+  if (c.cotejo) { var p = cchSigno(c.cotejo.dif_pesos), u = cchSigno(c.cotejo.dif_usd, true), t = c.cotejo.es_trapos === true;
+    return '<button type="button" class="chico" ' + act("cchCotejoVer", c.folio) + ">Ver</button>" +
+           (p || u ? ' <span class="chip ' + (t ? "verde" : "ambar") + '" title="' + (t ? "Es lo cobrado de trapos" : "Contra lo que escribió la cajera") + '">' + p + (p && u ? " · " : "") + u + (t ? " trapos" : "") + "</span>" : ""); }
   if (c.cancelado) return "—";
   return tiene("cajachica") ? '<button type="button" class="chico" ' + act("cchCotejar", c.folio) + ">Cotejar</button>" : '<span class="muted">sin cotejar</span>';
 }
