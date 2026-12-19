@@ -1123,10 +1123,25 @@ function obtenerStreamReolink() {
   });
 }
 
+// (19/dic/2026) La Camara Tablet pide 1920x1080. Sin decirle tamano, el navegador
+// entrega el minimo por omision, 640x480, y la foto es un cuadro de ese video:
+// las fotos de la tablet salian borrosas por eso, no por la camara del aparato
+// (medido: ocho capturas de la tablet, las ocho de 640x480; la Exterior llega a
+// 2560x1920). Va con `ideal`, que nunca hace fallar la peticion: si la camara no
+// da 1080, el navegador entrega lo mas cercano que tenga. No se pide mas porque
+// el video grande tambien se pinta en vivo y la tablet comparte pantalla con Zettle.
+var CAM_TABLET_ANCHO = 1920, CAM_TABLET_ALTO = 1080;
 function obtenerStreamDispositivo() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
-    return Promise.reject(new Error("sin camara"));
-  return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+  var md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) return Promise.reject(new Error("sin camara"));
+  return md.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: CAM_TABLET_ANCHO }, height: { ideal: CAM_TABLET_ALTO } }, audio: false })
+    .catch(function (e) {
+      // Sin permiso no hay nada que reintentar. Cualquier otra falla (una camara que
+      // no acepta la peticion con tamano) vuelve a la forma de antes: mas vale una
+      // foto chica que ninguna.
+      if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e;
+      return md.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    });
 }
 
 // Despacha segun la camara elegida. La Exterior (Reolink) NO cae al respaldo
