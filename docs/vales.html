@@ -440,6 +440,7 @@ function fotoElegida() {
    Y lo que lleno el servidor no cuenta como correccion de la cajera. */
 function fechaPorOmision(V, rev) {
   var o;
+  return false;   // (305) la fecha la pone la base (hoy). V.vale.fecha es solo lo que traia el papel, y asi viaja.
   if (V.vale.fecha || V.tocoFecha || !rev || !rev.fecha) return false;
   V.vale.fecha = rev.fecha;
   if (V.original) { o = JSON.parse(V.original); if (!o.fecha) { o.fecha = rev.fecha; V.original = JSON.stringify(o); } }
@@ -486,9 +487,10 @@ function valePideHTML(V) {
 // (302) ¿Falta confirmar la fecha? Si la lectura dudo de ella (dudaFecha: se apaga al tocarla o al
 // confirmarla), o si la base dice que es de hace mas de un mes y esa misma fecha no se ha confirmado.
 function pideFecha(V) {
-  return !!V.dudaFecha || (!!(V.rev && V.rev.confirmar_fecha) && V.fechaOk !== V.vale.fecha);
+  return false;   // (305) ya no se pregunta: el vale es de hoy, y si el papel dice otra cosa la base lo avisa
 }
 function diaAnio(iso) { return diaTxt(iso) + " de " + String(iso).slice(0, 4); }
+function hoyTxt(iso) { return iso ? "Hoy, " + diaAnio(iso) : "Hoy"; }
 function valeAbajoHTML(V) {
   var r = V.rev || {}, avisos = r.avisos || [], n = V.noGuardo, h = "", i, hoy = r.hoy || V.hoy;   // (C1) "Hoy" sale aunque esta revision no lo traiga
   if (V.duda) {
@@ -497,12 +499,6 @@ function valeAbajoHTML(V) {
     h += "</div></div>";
   }
   for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
-  if (pideFecha(V) && V.vale.fecha) {
-    h += '<div class="aviso a"><b>' + (V.dudaFecha ? "No estoy seguro de la fecha." : "Esa fecha es de hace más de un mes.") + "</b> ¿De qué día es el vale?" +
-         '<div class="dos"><button onclick="eligeFecha(\'' + esc(V.vale.fecha) + '\')">' + diaAnio(V.vale.fecha) + "</button>" +
-         (hoy && hoy !== V.vale.fecha ? '<button onclick="eligeFecha(\'' + esc(hoy) + '\')">Hoy, ' + diaAnio(hoy) + "</button>" : "") +
-         "</div>Si es otro día, cámbialo arriba, en Fecha.</div>";
-  }
   if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
   else if (r.fallo) {
     // La revision no llego (sin red, tardo demasiado): siempre hay como reintentar (C-1).
@@ -744,7 +740,8 @@ function confirmarVale(misma) {
     h += '<div class="fila"><span class="et">Qué fue</span><input id="v-concepto" class="ancho" maxlength="300" value="' + esc(v.concepto || "") + '" onchange="cambioVale(\'concepto\',this.value)"></div>';
   }
   h += '<div class="fila"><span class="et">Monto</span><input id="v-monto" class="num" inputmode="decimal" value="' + esc(v.monto === null || v.monto === undefined ? "" : v.monto) + '" onchange="cambioVale(\'monto\',this.value)"></div>';
-  h += '<div class="fila"><span class="et">Fecha</span><input id="v-fecha" type="date" value="' + esc(v.fecha || "") + '" onchange="cambioVale(\'fecha\',this.value)"></div>';
+  // (305) La fecha no se captura: un vale es siempre del dia en que se sube. Si el papel dice otra, la base lo avisa.
+  h += '<div class="fila"><span class="et">Fecha</span><span class="va" id="v-fecha">' + hoyTxt((V.rev && V.rev.hoy) || V.hoy) + "</span></div>";
   if (V.leido) h += '<div class="fila"><span class="et">Firmas</span><span class="va">' + (v.firma_recibe ? "recibe ✓" : "recibe ✗") + " · " + (v.firma_autoriza ? "autoriza ✓" : "autoriza ✗") + "</span></div>";
   h += "</div>";
   h += '<div id="v-evid">' + valeEvidHTML(V) + "</div>";
@@ -906,7 +903,7 @@ function campoCorte(etiqueta, campo, modo) {
 }
 /* Los tres pedazos del corte que cambian con cada revision (titulo, resumen y
    lo de abajo). Van aparte para poder retocarlos sin repintar las casillas (C-9). */
-function corteTitHTML(C) { var c = C.corte; return "Corte " + f4(c.folio) + (c.fecha ? " · " + diaTxt(c.fecha) : ""); }
+function corteTitHTML(C) { var c = C.corte, k = (C.rev || {}).calculado || {}; return "Corte " + f4(c.folio) + (k.fecha ? " · " + diaTxt(k.fecha) : ""); }   // (305) la fecha es la de hoy, la que dice la base
 function corteResHTML(C) {
   var c = C.corte, k = (C.rev || {}).calculado || {}, sal = c.salidas || [], h = "";
   h += '<div class="fila"><span class="et">Efectivo</span><span class="va">' + p(k.efectivo) + "</span></div>";
@@ -960,7 +957,7 @@ function pintarCorte(misma) {
 
   if (C.abierto) {
     h += '<div class="caja"><div class="sub" style="margin-top:0">La hoja</div>';
-    h += campoCorte("Folio del corte", "folio") + campoCorte("Fecha", "fecha", "fecha");
+    h += campoCorte("Folio del corte", "folio") + '<div class="fila"><span class="et">Fecha</span><span class="va" id="k-fecha">' + hoyTxt(((C.rev || {}).calculado || {}).fecha) + "</span></div>";   // (305) siempre hoy
     h += '<div class="sub">1 · Efectivo</div>' + campoCorte("Billetes", "billetes") + campoCorte("Monedas", "monedas") + campoCorte("Dólares (cuántos)", "usd") +
          campoCorte("A cómo", "tc") + campoCorte("Total efectivo", "total_efectivo");
     h += '<div class="sub">2 · Salidas (folio del vale y monto)</div>';

@@ -5284,7 +5284,7 @@ function cchValeVer(folio) {
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
   s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencias(v) + cchEvidencia(v.folio, v.ticket, v.ticket_caducada, "ticket") + '<dl class="kv" style="grid-template-columns:150px 1fr">';
-  s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchTicketLeido(v) + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)));
+  s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchTicketLeido(v) + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)) + (v.fecha_escrita ? ' <span class="chip ambar">en el papel dice ' + h(fmtFecha(v.fecha_escrita)) + "</span> La fecha escrita puede estar mal: el vale quedó con la del día en que se subió." : ""));   // 305
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
   if (nomina) s += cchLinea("En la nómina", v.en_nomina ? "sí, con fecha " + h(fmtFecha(v.adelanto_dia)) + (cchOtroMonto(v) ? ' <span class="chip ambar">en nómina por ' + cchP(v.adelanto_monto) + "</span> (el vale es de " + cchP(v.monto) + ": alguien cambió el adelanto en la pestaña Nómina)" : "")
@@ -5587,8 +5587,19 @@ function cchIngresoGuardar() {
 }
 
 // --- cotejar la caja fuerte completa
+// (305) EL CANDADO. La caja fuerte no se coteja mientras alguno de los ultimos cortes subidos este sin
+// cotejar: su sobre puede no estar dentro todavia, y contar asi restaba ese deposito (18/dic, corte 0102).
+// La regla vive en la base (cortes_sin_cotejar, caja_conteo); aqui solo se dice antes de abrir la calculadora.
+function cchFaltaTxt(l) { var t = [], i; for (i = 0; i < l.length; i++) t.push(cchF4(l[i])); return (l.length === 1 ? "el corte " : "los cortes ") + (l.length > 1 ? t.slice(0, l.length - 1).join(", ") + " y " + t[l.length - 1] : t[0]); }
+function cchFaltaCotejar(l) {
+  var s = "<h2>Primero coteja los cortes</h2><div class=\"aviso ambar\">Para cotejar la caja fuerte, los últimos cortes tienen que estar cotejados. Falta <b>" + cchFaltaTxt(l) + "</b>.</div>" +
+          '<div class="muted chico-t">Cuenta el sobre de cada corte, mételo a la caja fuerte y después cuenta la caja completa. Así ningún sobre queda fuera de la cuenta.</div><div style="margin-top:12px">', i;
+  for (i = 0; i < l.length; i++) s += cchCorteDe(l[i]) ? '<button type="button" class="chico" style="margin:0 8px 8px 0" ' + act("cchCotejar", l[i]) + ">Cotejar el corte " + cchF4(l[i]) + "</button>" : "";
+  cchAbrir(s + '</div><div class="pie"><button type="button" ' + act("cerrar") + ">Cerrar</button></div>");
+}
 function cchConteo() {
   var c = (CCH.d && CCH.d.caja) || {};
+  if (((CCH.d && CCH.d.falta_cotejar) || []).length) { cchFaltaCotejar(CCH.d.falta_cotejar); return; }
   CCH.calc = { modo: "caja", pesos: num(c.pesos), usd: num(c.usd), inicial: !num(c.movimientos) };
   cchAbrir("<h2>Cotejar la caja fuerte</h2><div class=\"muted chico-t\">En cada apartado escribe <b>el monto directo</b> o <b>cuenta los billetes</b>: las dos formas valen, pero sólo contando los billetes se ve el desglose. Lo contado manda: si no coincide con los movimientos, la diferencia queda anotada como ajuste. Un apartado que dejes vacío no se toca.</div>" +
     cchCalcHTML(true) + '<div id="cch-res" class="aviso"></div>' + cchPie("Guardar el cotejo", "cchConteoGuardar"), "cch-dp");
@@ -5967,6 +5978,7 @@ function valEstado(c) {
   if (c.evidencia) estado += ' <span class="chip">' + (num(c.evidencias) > 1 ? "con " + num(c.evidencias) + " evidencias" : "con evidencia") + "</span>";   // 294: pueden ser varias
   if (c.ticket) estado += ' <span class="chip">con ticket</span>';
   if (c.ticket_estado === "difiere" && !c.cancelado) estado += ' <span class="chip rojo">el ticket no coincide</span>';   // 294: el ticket se leyó y dice otro monto
+  if (c.fecha_escrita && !c.cancelado) estado += ' <span class="chip ambar" title="La fecha escrita en el papel no era la del día en que se subió">en el papel: ' + h(fmtFecha(c.fecha_escrita)) + "</span>";   // 305
   return estado;
 }
 function valTabla(vales) {
