@@ -5193,7 +5193,7 @@ function cchEstadoCorte(c) {
 function cchHTML(v, d) {
   var s, i, c, x, hoy = mesLocal(), ant = sumarMeses(v.mes, -1), sig = sumarMeses(v.mes, 1), tc = d.tc || {}, nom = d.nomina, caja = d.caja || {};
   var cortes = d.cortes || [], vales = d.vales || [], movs = d.movs || [], falt = d.faltan || {}, fv = falt.vales || [], fc = falt.cortes || [], canc = falt.cancelados || [];
-  var gastos = d.gastos || [], adel = d.adelantos || {}, nomina, ok, dif, estado, pag = d.nomina_pagada;
+  var gastos = d.gastos || [], adel = d.adelantos || {}, nomina, ok, dif, estado, pag = d.nomina_pagada, sob, sinSob;
 
   s = '<div class="fila entre"><div><h1>Caja chica</h1><div class="muted">La caja fuerte, los cortes de caja y los vales. Las cajeras los suben desde su teléfono.</div></div>' +
       (tiene("cajera") ? '<a href="vales.html" target="_blank" rel="noopener">Abrir la página de las cajeras ↗</a>' : "") + "</div>";
@@ -5209,10 +5209,12 @@ function cchHTML(v, d) {
          // (273) solo cuando la semana ya termino (lunes y martes de pago): lo decide la base
          (nom.se_puede_pagar ? '<button type="button" class="cch-pagar" ' + act("cchPagar") + (nom.estado === "cerrada" ? "" : " disabled") + ">PAGAR NÓMINA</button>" +
             (nom.estado === "cerrada" ? "" : '<div class="r">Primero cierra esa semana en la pestaña Nómina.</div>') : "") + "</div>";
+    // 309: la cuenta va con TODO el dinero: lo cotejado mas lo que deberia haber en los sobres (lo que
+    // escribio la cajera). Debajo se dice cuanto esta en sobres; en negritas si sin ellos no alcanzaria.
+    sob = d.pilas && d.pilas.sobres ? num(d.pilas.sobres.total) : 0; sinSob = d.alcanza_cotejado != null && num(d.alcanza_cotejado) < 0;
     s += '<div class="tile ' + (num(d.alcanza) >= 0 ? "ok" : "mal") + '"><div class="v" style="color:var(--' + (num(d.alcanza) >= 0 ? "verde" : "rojo") + ')">' + cchP(Math.abs(num(d.alcanza))) +
-         '</div><div class="r">' + (num(d.alcanza) >= 0 ? "ALCANZA · SOBRAN" : "NO ALCANZA · FALTAN") + (d.pilas ? " · con lo cotejado" : "") + " · sin contar lo que entre de aquí al martes" +
-         // 308: los sobres no cuentan hasta cotejarlos; si con ellos si alcanzaria, se dice
-         (d.pilas && num(d.alcanza) < 0 && d.alcanza_con_sobres != null && num(d.alcanza_con_sobres) >= 0 ? "<br><b>Con los sobres sí alcanza: cotéjalos.</b>" : "") + "</div></div>";
+         '</div><div class="r">' + (num(d.alcanza) >= 0 ? "ALCANZA · SOBRAN" : "NO ALCANZA · FALTAN") + (sob > 0 ? " · contando los sobres" : "") + " · sin contar lo que entre de aquí al martes" +
+         (sob > 0 ? "<br>" + (sinSob ? "<b>" : "") + cchP(sob) + " están en sobres sin cotejar: cotéjalos antes de pagar." + (sinSob ? "</b>" : "") : "") + "</div></div>";
   } else {
     s += '<div class="tile"><div class="v">—</div><div class="r">NÓMINA DEL MARTES · ' + (nom && nom.error ? "no se pudo calcular: " + h(nom.error) : "todavía no hay nómina para ese martes") + "</div></div>";
   }
@@ -5519,13 +5521,15 @@ function cchPagoHTML(d) {
     '<div class="nom-dos" style="margin:8px 0"><div class="tile nom-verde"><div class="r">EFECTIVO DE LA NÓMINA</div><div class="v">' + cchP(d.efectivo) + '</div><div class="r">Se sacan ' + cchP(d.pedir) + "</div></div>" +
     '<div class="tile"><div class="r">' + (d.sobres ? "LISTO PARA SALIR (COTEJADO)" : "EN LA CAJA FUERTE") + '</div><div class="v">' + cchP(d.pesos.saldo) + '</div><div class="r">y US$' + h(num(d.usd.saldo)) + "</div></div></div>", i, r = d.retiros_previos || [], p, t, resto;
   for (i = 0; i < r.length; i++) s += '<div class="aviso rojo"><b>Ya hay un retiro por esta nómina:</b> ' + cchP(r[i].pesos) + (num(r[i].usd) ? " y US$" + h(num(r[i].usd)) : "") + " el " + h(fmtFecha(r[i].dia)) + (r[i].quien ? ", por " + h(r[i].quien) : "") + '. Si ya se pagó con ése, no lo saques otra vez: <button type="button" class="enlace" ' + act("cchNominaPagada") + ">sólo márcala como pagada</button>.</div>";
-  // 308: lo que hay para pagar es lo cotejado; los sobres se avisan aparte y no entran en la sugerencia
-  if (d.sobres && (num(d.sobres.pesos) || num(d.sobres.usd))) s += '<div class="aviso ambar"><b>Hay ' + cchMonto2(d.sobres.pesos, d.sobres.usd) + " en sobres sin cotejar</b>" + (cchCortesTxt(d.pesos.cortes) ? " (" + (d.pesos.cortes.length === 1 ? "corte " : "cortes ") + cchCortesTxt(d.pesos.cortes) + ")" : "") + ": no cuentan para pagar hasta cotejarlos.</div>";
+  // 308/309: los billetes sugeridos salen de lo cotejado; los sobres si cuentan para saber si alcanza
+  // (`falta`), pero no se sabe que billetes traen hasta contarlos
+  if (d.sobres && (num(d.sobres.pesos) || num(d.sobres.usd))) s += '<div class="aviso ambar"><b>Hay ' + cchMonto2(d.sobres.pesos, d.sobres.usd) + " en sobres sin cotejar</b>" + (cchCortesTxt(d.pesos.cortes) ? " (" + (d.pesos.cortes.length === 1 ? "corte " : "cortes ") + cchCortesTxt(d.pesos.cortes) + ")" : "") + ". Sí cuentan para saber si alcanza, pero no se sabe qué billetes traen: la sugerencia de abajo no los incluye. Cotéjalos antes de pagar.</div>";
+  if (num(d.falta_cotejado) > num(d.falta) + 0.004) s += '<div class="aviso rojo"><b>Con lo cotejado faltan ' + cchP(d.falta_cotejado) + ".</b> " + (num(d.falta) ? "De eso, " + cchP(Math.round((num(d.falta_cotejado) - num(d.falta)) * 100) / 100) + " están" : "Ese dinero está") + " en los sobres: cotéjalos y vuelve a abrir esta ventana, o escribe abajo los billetes que saques.</div>";
   resto = Math.min(num(d.pedir), Math.max(0, num(d.pesos.saldo))) - num(d.pesos.total);
   if (resto > 0.004) { t = d.sobres ? "" : cchCortesTxt(d.pesos.cortes); s += '<div class="aviso"><b>Faltan ' + cchP(resto) + " que no se sabe en qué billetes están</b>" + (t ? " (" + (d.pesos.cortes.length === 1 ? "corte " : "cortes ") + t + " sin cotejar)" : "") + ". Coteja " + (t ? "ese dinero" : "la caja fuerte") + " primero, o escribe abajo los billetes que saques.</div>"; }
   else if (num(d.pesos.sin_desglosar)) { t = d.sobres ? "" : cchCortesTxt(d.pesos.cortes); s += '<div class="aviso">' + (t ? (d.pesos.cortes.length === 1 ? "El corte " : "Los cortes ") + t + " no " + (d.pesos.cortes.length === 1 ? "está cotejado" : "están cotejados") : "Hay dinero que no se sabe en qué billetes está") + ": esos " + cchP(d.pesos.sin_desglosar) + " no entran en la sugerencia. Si traen billetes bajos, cotéjalos antes de pagar.</div>"; }
   if (d.vender) s += '<div class="aviso ambar"><b>Hay que vender dólares: US$' + h(num(d.usd.total)) + ".</b> Los pesos de la caja no alcanzan. A $" + cchDos(d.tc) + " son unos " + cchP(d.usd.en_pesos) + ". Se sugieren los billetes más bajos.</div>";
-  if (num(d.falta)) s += '<div class="aviso rojo"><b>No alcanza: faltan ' + cchP(d.falta) + "</b>" + (num(d.usd.saldo) && !d.tc ? " (no hay tipo de cambio para contar los dólares)" : ", aun sacando todo") + ". Ese dinero hay que ponerlo de otro lado.</div>";
+  if (num(d.falta)) s += '<div class="aviso rojo"><b>No alcanza: faltan ' + cchP(d.falta) + "</b>" + (num(d.usd.saldo) && !d.tc ? " (no hay tipo de cambio para contar los dólares)" : ", aun sacando todo" + (d.sobres && (num(d.sobres.pesos) || num(d.sobres.usd)) ? " y contando los sobres" : "")) + ". Ese dinero hay que ponerlo de otro lado.</div>";
   s += '<div class="muted chico-t">Sugerencia: salen primero los billetes más bajos y en la caja se quedan los más altos. Cambia lo que necesites. <button type="button" class="enlace" ' + act("cchPagoSugerido") + ">Volver a la sugerencia</button></div>" +
     '<table class="cch-conteo">' + cchPagoTabla(d.pesos, false) + (d.vender || num(d.usd.total) ? cchPagoTabla(d.usd, true) : "") + "</table>" +
     '<div id="cch-res" class="aviso"></div><div class="muted chico-t" style="margin-top:8px">¿Se pagó con dinero que no salió de la caja fuerte? <button type="button" class="enlace" ' + act("cchNominaPagada") + ">Sólo marcarla como pagada</button></div>" +
