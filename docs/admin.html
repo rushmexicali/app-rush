@@ -4200,7 +4200,7 @@ function nomTile(v, r, cls) { return '<div class="tile' + (cls ? " " + cls : "")
 function nomSemanaHTML(d) {
   var t = d.totales, ps = d.personas, i, p, c, s, nb = 0, nc = 0, na = 0, fb = "", fc = "", fa = "";
   // Los dos numeros que importan (260): cuanto cuesta la semana y cuanto efectivo hay que tener.
-  s = nomMixtaHTML(d) + '<div class="card"><div class="nom-dos">' +
+  s = nomMixtaHTML(d) + nomCortesAvisoHTML(d) + '<div class="card"><div class="nom-dos">' +
     '<div class="tile nom-azul"><div class="r">TOTAL NÓMINA</div><div class="v">' + nomPesos(t.nomina) + '</div><div class="r">Todo lo que se paga esta semana, con los adelantos ya entregados y los descuentos ya restados</div></div>' +
     '<div class="tile nom-verde"><div class="r">EFECTIVO</div><div class="v">' + nomPesos(t.efe) + '</div><div class="r">Lo que hay que tener en efectivo el día de pago: sin transferencias y sin lo ya adelantado</div></div></div>' +
     '<div class="tiles" style="margin-top:10px">' + nomTile(nomPesos(t.total), "falta por pagar (ya sin adelantos)") + nomTile(nomPesos(t.transf), "por transferencia") + nomTile(nomPesos(t.adel), "adelantos ya entregados") +
@@ -4208,6 +4208,8 @@ function nomSemanaHTML(d) {
     (t.apoyo || nomHay(ps, "apoyo") ? nomTile(nomPesos(t.apoyo), "apoyos fijos") : "") +
     (t.por_revisar ? nomTile(t.por_revisar, "días por revisar: mientras no se decidan, no se pagan", "ojo") : "") +
     (t.prestamos_sin_plan ? nomTile(t.prestamos_sin_plan, "préstamos por decidir cuánto se descuenta: la semana no se puede cerrar", "ojo") : "") +
+    (d.cortes && d.cortes.sin_cotejar && d.cortes.sin_cotejar.length && d.estado !== "cerrada" ? nomTile(d.cortes.sin_cotejar.length, "cortes de caja sin cotejar: la semana no se puede cerrar", "ojo") : "") +
+    (d.cortes && d.cortes.total ? nomTile(nomPesos(d.cortes.total), "descontado por diferencias de corte") : "") +
     (t.sobre_tope ? nomTile(t.sobre_tope, "con adelanto sobre el tope, sin marcar como caso especial", "ojo") : "") +
     (t.negativos ? nomTile(t.negativos, "con total negativo: debe más de lo que gana", "mal") : "") + "</div></div>";
   for (i = 0; i < ps.length; i++) {
@@ -4219,13 +4221,13 @@ function nomSemanaHTML(d) {
         (c.hext_jibble > c.hext ? ' <span class="chip cian" title="Jibble registró horas extra que no están aprobadas">Jibble: ' + c.hext_jibble + " h extra</span>" : "") +
         '</td><td class="num">' + (c.no_pag || "—") + '</td><td class="num">' + Number(c.dias).toFixed(2) + '</td><td class="num">' + (c.hext ? c.hext : "—") + '</td><td class="num">' + nomCero(c.com + c.ventas) +
         '</td><td class="num">' + nomCero(c.adel) + nomPresChip(c) + (c.sobre_tope ? ' <span class="chip ' + (p.cap.especial ? "" : "ambar") + '">' + (p.cap.especial ? "especial" : "tope") + "</span>" : "") +
-        '</td><td class="num">' + nomCero(c.desc) + '</td><td class="num">' + nomCero(c.otros) + '</td><td class="num">' + nomCero(c.ahorro) + (c.retiro ? '<div class="chico-t">retira ' + nomPesos(c.retiro) + "</div>" : "") +
+        '</td><td class="num">' + nomCero(c.desc) + '</td><td class="num">' + nomCero(c.otros + (c.cortes || 0)) + (c.cortes ? ' <span class="chip" title="Incluye ' + nomPesos(c.cortes) + ' de diferencias de corte de caja">corte</span>' : "") + '</td><td class="num">' + nomCero(c.ahorro) + (c.retiro ? '<div class="chico-t">retira ' + nomPesos(c.retiro) + "</div>" : "") +
         '</td><td class="num"><b' + (c.total < 0 ? ' style="color:var(--rojo)"' : "") + ">" + nomPesos(c.total) + "</b></td><td>" + nomPagoHTML(p) + "</td></tr>";
     } else if (p.tipo === "com") {
       nc++;
       fc += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + "</div></td><td>" + nomTira(p) + '</td><td class="num">' + c.dias + '</td><td class="num">' + c.exp +
         '</td><td class="num">' + c.solo + '</td><td class="num">' + c.par + '</td><td class="num">' + nomPesos(c.comision) + '</td><td class="num">' + nomCero(c.bonos) + '</td><td class="num">' + nomCero(c.compl) +
-        '</td><td class="num">' + nomCero(c.adel) + nomPresChip(c) + '</td><td class="num">' + nomCero(c.desc + c.otros + c.ahorro) + '</td><td class="num"><b' + (c.total < 0 ? ' style="color:var(--rojo)"' : "") + ">" + nomPesos(c.total) + "</b></td><td>" + nomPagoHTML(p) + "</td></tr>";
+        '</td><td class="num">' + nomCero(c.adel) + nomPresChip(c) + '</td><td class="num">' + nomCero(c.desc + c.otros + c.ahorro + (c.cortes || 0)) + '</td><td class="num"><b' + (c.total < 0 ? ' style="color:var(--rojo)"' : "") + ">" + nomPesos(c.total) + "</b></td><td>" + nomPagoHTML(p) + "</td></tr>";
     } else {
       na++;
       fa += '<tr class="click" ' + act("nomAbrir", p.id) + "><td><b>" + h(p.nombre) + '</b><div class="muted chico-t">' + h(p.puesto) + '</div></td><td class="num">' + nomPesos(c.bruto) + '</td><td class="num">' + nomCero(c.adel) + nomPresChip(c) + '</td><td class="num"><b>' + nomPesos(c.total) + "</b></td></tr>";
@@ -4259,6 +4261,39 @@ function nomVentasHTML(p) {
   else nota = "Se cargan solas en la semana que se paga el primer martes del mes. Aquí sólo se escribe algo si se pagan en otra semana.";
   return '<div class="campo"><label for="nm-ventas">Comisiones de venta</label><input id="nm-ventas" type="number" min="0" step="0.01" value="' + h(aMano ? cap.ventas : "") + '"' + (hayAuto ? ' placeholder="' + h(Number(auto).toFixed(2)) + ' (automático)"' : "") + " " +
     on("change", "nomCampo", p.id, "ventas") + nomDis() + '><div class="nota">' + nota + " Marcarlas como pagadas sigue siendo el botón de la pestaña Comisiones.</div></div>";
+}
+// Diferencias de corte de caja (306). Toda diferencia se cobra, sobre o falte. Vacio = automatico:
+// la base suma las de los cortes de la semana (c.cortes_auto, con c.cortes_lista). 0 = quitadas a mano.
+function nomF4(n) { var t = String(n); return t.length >= 4 ? t : ("000" + t).slice(-4); }
+function nomCorteTxt(dif) { var d = Number(dif) || 0; return d === 0 ? "cuadró" : (d > 0 ? "sobran " : "faltan ") + nomPesos(Math.abs(d)); }
+function nomCortesHTML(p) {
+  var c = p.c || {}, l = c.cortes_lista || [], aMano = !!c.cortes_a_mano, auto = c.cortes_auto, hayAuto = auto !== null && auto !== undefined, i, x, det = "", nota, con = 0;
+  if (!(/^caj/i.test(p.puesto || "") || aMano || l.length)) return "";
+  for (i = 0; i < l.length; i++) {
+    x = l[i]; if (Number(x.dif)) con++;
+    det += "<li>Corte " + h(nomF4(x.folio)) + " · " + h(nomDiaMes(x.fecha)) + ": " + (Number(x.dif) ? "<b>" + nomCorteTxt(x.dif) + "</b>" : "cuadró") + (x.cotejado ? "" : ' <span class="chip ambar">sin cotejar</span>') + "</li>";
+  }
+  if (hayAuto && !aMano) nota = (Number(auto) ? "Cargadas solas: <b>" + nomPesos(auto) + "</b> de " + pl(con, "corte con diferencia", "cortes con diferencia") + ". Toda diferencia se cobra, sobre o falte." +
+      (nomCerrada() ? "" : ' <button type="button" class="enlace" ' + act("nomCampo", p.id, "cortes", "0") + ">Quitar</button>") : "Sus cortes de la semana cuadraron: no se descuenta nada.");
+  else if (aMano) nota = (Number(c.cortes) === 0 ? "Quitadas a mano." : "Monto puesto a mano.") + (hayAuto ? " Lo automático son " + nomPesos(auto) + "." : "") +
+      (nomCerrada() ? "" : ' <button type="button" class="enlace" ' + act("nomCampo", p.id, "cortes", "") + ">Volver a lo automático</button>");
+  else nota = "Se cargan solas con sus cortes de caja de la semana. Todavía no tiene ninguno.";
+  // ocupa el renglon completo: con su lista al lado, la casilla vecina se estiraba
+  return '<div class="campo" style="grid-column:1/-1"><label for="nm-cortes">Diferencias de corte de caja</label><input id="nm-cortes" type="number" min="0" step="0.01" style="max-width:220px" value="' + h(aMano ? c.cortes : "") + '"' + (hayAuto ? ' placeholder="' + h(Number(auto).toFixed(2)) + ' (automático)"' : "") + " " +
+    on("change", "nomCampo", p.id, "cortes") + nomDis() + '><div class="nota">' + nota + "</div>" + (det ? '<ul class="chico-t" style="margin:6px 0 0 18px;padding:0">' + det + "</ul>" : "") + "</div>";
+}
+// Arriba de la semana: cortes sin cotejar (no dejan cerrar) y cortes que no son de nadie de la nomina.
+function nomCortesAvisoHTML(d) {
+  var k = d.cortes || {}, sc = k.sin_cotejar || [], sp = k.sin_persona || [], s = "", i, t = "";
+  if (sc.length && d.estado !== "cerrada") {
+    for (i = 0; i < sc.length; i++) t += (t ? ", " : "") + nomF4(sc[i]);
+    s += '<div class="aviso ambar" style="margin-bottom:12px"><b>Falta cotejar ' + (sc.length === 1 ? "el corte " : "los cortes ") + h(t) + ".</b> Su diferencia se descuenta en esta nómina, así que la semana no se puede cerrar hasta cotejarlos en Caja chica.</div>";
+  }
+  if (sp.length) {
+    for (t = "", i = 0; i < sp.length; i++) t += (t ? ", " : "") + nomF4(sp[i].folio) + " (" + nomCorteTxt(sp[i].dif) + ")";
+    s += '<div class="aviso ambar" style="margin-bottom:12px"><b>' + (sp.length === 1 ? "El corte " : "Los cortes ") + h(t) + (sp.length === 1 ? " no es" : " no son") + " de nadie de la nómina</b> (se subió con el usuario genérico, o su usuario de Zettle no corresponde a una sola persona): esa diferencia no se le descuenta a nadie.</div>";
+  }
+  return s;
 }
 function nomCampoHTML(p, etiqueta, campo, valor, nota, paso) {
   return '<div class="campo"><label for="nm-' + campo + '">' + etiqueta + '</label><input id="nm-' + campo + '" type="number" min="0" step="' + (paso || "0.5") + '" value="' + h(valor === null || valor === undefined ? "" : valor) + '" ' +
@@ -4341,7 +4376,7 @@ function nomDetalleHTML(p) {
       // (278) el descuento ya no se captura: siempre es el porcentaje; otro descuento va en "Otros descuentos"
       (p.tipo !== "apoyo" && nomSinPres(c, "adel") ? " · se descuenta el " + nomParam("desc_pct") + "% (" + nomPesos(nomSinPres(c, "desc")) + ")" : "") + "</div></div>" +
     (c.sobre_tope ? nomSiNo(p, "¿Caso especial autorizado?", "especial", cap.especial, "Sólo quita el aviso; el descuento no cambia") : "") +
-    nomCampoHTML(p, "Otros descuentos", "otros", cap.otros, "Daños, faltantes, etc. Los préstamos van en Préstamos.", "0.01") + "</div>" +
+    nomCampoHTML(p, "Otros descuentos", "otros", cap.otros, "Daños, etc. Los préstamos van en Préstamos, y las diferencias de corte de caja se cargan solas.", "0.01") + nomCortesHTML(p) + "</div>" +
     '<h3 class="nom-h3">Ahorro</h3><div class="form nom-form">' + nomCampoHTML(p, "Ahorro de esta semana", "ahorro", cap.ahorro, "Saldo con el que llega: " + nomPesos(c.ahorro_previo), "0.01") +
     nomSiNo(p, "¿Cobra su ahorro esta semana?", "retira", cap.retira, c.ahorro_previo ? "Se le pagan " + nomPesos(c.ahorro_previo) + " + " + nomParam("ahorro_pct") + "%" : "No tiene saldo") + "</div></div>";
 
@@ -4357,7 +4392,7 @@ function nomDetalleHTML(p) {
       (c.compl ? nomLn("Complemento a salario mínimo", nomPesos(c.compl)) : "");
   }
   s += (c.retiro ? nomLn("Retiro de ahorro (+" + nomParam("ahorro_pct") + "%)", nomPesos(c.retiro)) : "") + nomLn("Adelantos", nomPesos(-nomSinPres(c, "adel")), 1) + nomLn("Descuento " + nomParam("desc_pct") + "% sobre adelantos", nomPesos(-nomSinPres(c, "desc")), 1) + nomPresLn(c) +
-    nomLn("Otros descuentos", nomPesos(-c.otros), 1) + nomLn("Ahorro", nomPesos(-c.ahorro), 1) + '<div class="nom-ln tot"><span>Total a pagar</span><span>' + nomPesos(c.total) + "</span></div></div>";
+    nomLn("Otros descuentos", nomPesos(-c.otros), 1) + (c.cortes ? nomLn("Diferencias de corte de caja", nomPesos(-c.cortes), 1) : "") + nomLn("Ahorro", nomPesos(-c.ahorro), 1) + '<div class="nom-ln tot"><span>Total a pagar</span><span>' + nomPesos(c.total) + "</span></div></div>";
   if (p.pago === "transf") s += '<div class="nom-calc" style="margin-top:8px">' + nomLn("Por transferencia" + (p.banco ? " · " + h(p.banco) : ""), nomPesos(c.transf)) + nomLn("En efectivo, como bono", nomPesos(c.efe)) + '</div><div class="nota">Por transferencia va el sueldo; el bono, las comisiones y las comisiones de venta se entregan en efectivo. Los descuentos salen primero de la transferencia, que nunca pasa de ' + nomPesos(nomParam("tope_transferencia")) + ".</div>";
   else s += '<div class="nota">Pago en efectivo.</div>';
   if (p.tipo === "com" && c.bajo_minimo > 0) s += '<div class="nota" style="color:var(--ambar)">Referencia: el mínimo legal de ' + c.dias + " día(s) es " + nomPesos(c.minimo) + "; comisión + bonos quedan " + nomPesos(c.bajo_minimo) + " abajo. El complemento está " + (nomParam("complemento") === 1 ? "encendido" : "apagado") + " en Parámetros.</div>";
@@ -4496,13 +4531,23 @@ function nomLeerJibble(aMano) {
 }
 function nomCerrar() {
   var d = NOM.d; if (!d) return;
-  var t = d.totales, av = "";
+  var t = d.totales, av = "", sc = d.cortes && d.cortes.sin_cotejar ? d.cortes.sin_cotejar : [], i, fs = "";
+  // 306: con cortes de la semana sin cotejar no se cierra (su diferencia se descuenta). La base
+  // tambien lo rechaza; aqui se dice antes, y se deja volver a revisar por si ya se cotejaron.
+  if (sc.length) {
+    for (i = 0; i < sc.length; i++) fs += (fs ? ", " : "") + nomF4(sc[i]);
+    abrir("<h2>Falta cotejar " + (sc.length === 1 ? "un corte" : sc.length + " cortes") + "</h2><p>" + (sc.length === 1 ? "El corte <b>" : "Los cortes <b>") + h(fs) + "</b> de esta semana " + (sc.length === 1 ? "no está cotejado" : "no están cotejados") +
+      ". Su diferencia se descuenta en esta nómina, así que la semana no se puede cerrar hasta cotejarlos en <b>Caja chica</b>.</p>" +
+      '<div class="pie"><button type="button" ' + act("nomRefrescar") + '>Ya los cotejé: revisar otra vez</button><button type="button" class="primario" ' + act("cerrar") + ">Entendido</button></div>");
+    return;
+  }
   if (t.por_revisar) av += " Hay <b>" + pl(t.por_revisar, "día por revisar", "días por revisar") + "</b>: si cierras así, esos días NO se pagan.";
   if (t.sobre_tope) av += " Hay " + pl(t.sobre_tope, "adelanto", "adelantos") + " sobre el tope sin marcar como caso especial.";
   if (t.negativos) av += " Hay " + pl(t.negativos, "persona con total negativo", "personas con total negativo") + ".";
   abrirSimple("¿Cerrar la semana?", "Semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b>: " + pl(d.personas.length, "persona", "personas") + ", <b>" + nomPesos(t.total) + "</b> (" + nomPesos(t.transf) + " por transferencia y " + nomPesos(t.efe) + " en efectivo)." + av +
     " El cálculo queda congelado y los saldos de ahorro y de horas pasan a la semana siguiente. Se puede reabrir. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes }, "Sí, cerrar la semana");
 }
+function nomRefrescar() { cerrar(); NOM.fresco = false; render(); }
 // 257: una semana reabierta conserva la lista de personas con la que se cerro.
 function nomListaHoy() {
   var d = NOM.d; if (!d) return;
@@ -4522,7 +4567,7 @@ function nomReciboHTML(p, d) {
     (c.ventas ? r("Comisiones de venta", nomPesos(c.ventas)) : "") + (c.h_desc_monto ? r("Horas descontadas", nomPesos(-c.h_desc_monto)) : "");
   else s += r("Días trabajados", c.dias) + r("Express (" + c.exp + ")", nomPesos(c.exp * nomNum(d.parametros.tarifa_express))) + r("Completo (" + c.solo + ")", nomPesos(c.solo * nomNum(d.parametros.tarifa_completo))) +
     r("Completo en pareja (" + c.par + ")", nomPesos(c.par * nomNum(d.parametros.tarifa_completo) / 2)) + (c.bonos ? r("Bonos", nomPesos(c.bonos)) : "") + (c.compl ? r("Complemento salario mínimo", nomPesos(c.compl)) : "");
-  s += (c.retiro ? r("Retiro de ahorro", nomPesos(c.retiro)) : "") + (nomSinPres(c, "adel") ? r("Adelantos", nomPesos(-nomSinPres(c, "adel"))) : "") + (nomSinPres(c, "desc") ? r("Descuento sobre adelantos", nomPesos(-nomSinPres(c, "desc"))) : "") + (c.prestamo ? r("Pago de préstamo", nomPesos(-c.prestamo)) : "") + (c.prestamo_com ? r("Comisión del préstamo", nomPesos(-c.prestamo_com)) : "") + (c.otros ? r("Otros descuentos", nomPesos(-c.otros)) : "") + (c.ahorro ? r("Ahorro", nomPesos(-c.ahorro)) : "") +
+  s += (c.retiro ? r("Retiro de ahorro", nomPesos(c.retiro)) : "") + (nomSinPres(c, "adel") ? r("Adelantos", nomPesos(-nomSinPres(c, "adel"))) : "") + (nomSinPres(c, "desc") ? r("Descuento sobre adelantos", nomPesos(-nomSinPres(c, "desc"))) : "") + (c.prestamo ? r("Pago de préstamo", nomPesos(-c.prestamo)) : "") + (c.prestamo_com ? r("Comisión del préstamo", nomPesos(-c.prestamo_com)) : "") + (c.otros ? r("Otros descuentos", nomPesos(-c.otros)) : "") + (c.cortes ? r("Diferencias de corte de caja", nomPesos(-c.cortes)) : "") + (c.ahorro ? r("Ahorro", nomPesos(-c.ahorro)) : "") +
     '<div class="r t"><span>Total</span><span>' + nomPesos(c.total) + "</span></div>" + (p.pago === "transf" ? r("Por transferencia", nomPesos(c.transf)) + r("En efectivo", nomPesos(c.efe)) : "") +
     nomPresRecibo(p) +
     (c.ahorro_saldo ? '<div class="r g"><span>Ahorro acumulado</span><span>' + nomPesos(c.ahorro_saldo) + "</span></div>" : "") + (c.h_saldo ? '<div class="r g"><span>Horas por reponer</span><span>' + c.h_saldo + " h</span></div>" : "") +
@@ -6134,7 +6179,7 @@ var ACT = { ir: ir, volver: volver, cerrar: cerrar, render: render, confirmarAcc
   qrImprimir: qrImprimir, qrEditar: qrEditar, qrRetirar: qrRetirar, qrReactivar: qrReactivar, qrMedioSel: qrMedioSel, qrDestinoSel: qrDestinoSel, qrGuardar: qrGuardar, qrDescargar: qrDescargar, qrColocar: qrColocar,
   // Nomina semanal (254)
   nomSub: nomSub, nomSemana: nomSemana, nomAbrir: nomAbrir, nomCerrarModal: nomCerrarModal, nomCampo: nomCampo, nomDia: nomDia, nomDiaRestaurar: nomDiaRestaurar,
-  nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomReabrir: nomReabrir, nomListaHoy: nomListaHoy, presAbrir: presAbrir, presCampo: presCampo, presGuardar: presGuardar, nomIrPrestamos: nomIrPrestamos,
+  nomReg: nomReg, nomAdel: nomAdel, nomAdelNuevo: nomAdelNuevo, nomAdelQuitar: nomAdelQuitar, nomLeerJibble: nomLeerJibble, nomCerrar: nomCerrar, nomRefrescar: nomRefrescar, nomReabrir: nomReabrir, nomListaHoy: nomListaHoy, presAbrir: presAbrir, presCampo: presCampo, presGuardar: presGuardar, nomIrPrestamos: nomIrPrestamos,
   nomImprimir: nomImprimir, nomPer: nomPer, nomPerNueva: nomPerNueva, nomPerGuardar: nomPerGuardar, nomPar: nomPar,
   nomSalProgramar: nomSalProgramar, nomSalTecla: nomSalTecla, nomSalQuitar: nomSalQuitar, finCampo: finCampo, finCarta: finCarta, finLimpiar: finLimpiar,   // 269 y 270
   // Caja chica (262)

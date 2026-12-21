@@ -862,7 +862,7 @@ function achicar(archivo) {
 var PANTALLAS = ["p-placa", "p-cliente", "p-persona", "p-nueva", "p-historial", "p-sin-cliente"];
 function mostrar(id, empujar) {
   // Al salir de la pantalla de captura, se apaga el feed (ahorra bateria).
-  if (id !== "p-placa" && feedVivo) apagarFeed();
+  if (id !== "p-placa" && (feedVivo || feedAbriendo)) apagarFeed();
   // Los tickets solo se piden mientras se ve al cliente (es lo unico que los
   // usa). Si no, el tablet estaria consultando cada 3 s todo el dia.
   // ...y tambien mientras se escoge el ticket sin cliente (136): esa pantalla
@@ -886,7 +886,7 @@ window.addEventListener("popstate", function () {
 // Mismo patron de "atras" que el resto: abrir empuja un estado, cerrar lo
 // consume con history.back() y el popstate hace el cierre real.
 function abrirAyuda() {
-  if (feedVivo) apagarFeed();                       // se lee la ayuda, no la camara
+  if (feedVivo || feedAbriendo) apagarFeed();       // se lee la ayuda, no la camara
   document.getElementById("ayuda").classList.add("abierto");
   document.getElementById("ayuda-cuerpo").scrollTop = 0;
   try { history.pushState({ ayuda: true }, ""); } catch (e) {}
@@ -1151,9 +1151,22 @@ function obtenerStream() {
   if (feedFuente === "tablet") return obtenerStreamDispositivo();
   return obtenerStreamReolink();
 }
+// (auditoria del 19/dic, C2) El TURNO de la camara. Abrir una camara tarda, y mientras tanto
+// `feedVivo` sigue en false: un doble toque lanzaba dos peticiones y la primera camara quedaba
+// encendida sin dueño (nada la podia apagar hasta recargar la pagina); y un toque a Tablet y
+// enseguida a Exterior dejaba el video de una con el rotulo de la otra. Cada intento de prender y
+// cada apagado suben `feedGen`; un intento que al contestar ya no es el vigente apaga SU camara y
+// no toca nada. `feedAbriendo` dice cual se esta abriendo, para ignorar el segundo toque.
+var feedGen = 0, feedAbriendo = null;
+function soltarStream(s) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (x) {} }
 function prenderFeed() {
   if (feedVivo) return Promise.resolve();
+  var mi = ++feedGen;
+  feedAbriendo = feedFuente;
+  document.getElementById("feed-hint-txt").textContent = "Abriendo la cámara…";
   return obtenerStream().then(function (s) {
+    if (mi !== feedGen) { soltarStream(s); return; }   // llego tarde: ya se apago o se pidio otra
+    feedAbriendo = null;
     feedStream = s;
     document.getElementById("feed-video").srcObject = s;
     feedVivo = true;
@@ -1161,6 +1174,8 @@ function prenderFeed() {
     document.getElementById("feed-hint-txt").textContent = (feedFuente === "tablet") ? "Cámara Tablet" : "Cámara Exterior";
     actualizarCamaraUI();
   }).catch(function (e) {
+    if (mi !== feedGen) return;                        // la falla de un intento viejo no pisa el rotulo del nuevo
+    feedAbriendo = null;
     document.getElementById("feed-hint-txt").textContent = (feedFuente === "reolink")
       ? "No se pudo abrir la Cámara Exterior. Prueba Cámara Tablet."
       : "No se pudo abrir la cámara del tablet.";
@@ -1169,6 +1184,7 @@ function prenderFeed() {
   });
 }
 function apagarFeed() {
+  feedGen++; feedAbriendo = null;                      // lo que venga en camino ya no es de nadie
   if (feedWS) { try { feedWS.close(); } catch (x) {} feedWS = null; }
   if (feedPC) { try { feedPC.close(); } catch (x) {} feedPC = null; }
   if (feedStream) { feedStream.getTracks().forEach(function (t) { t.stop(); }); feedStream = null; }
@@ -1191,7 +1207,8 @@ function actualizarCamaraUI() {
 // Elegir camara: si ya es esa, no hace nada; si hay otra encendida, la cambia.
 function usarCamara(fuente) {
   if (feedVivo && feedFuente === fuente) return;
-  if (feedVivo) apagarFeed();
+  if (feedAbriendo === fuente) return;                 // doble toque: esa ya se esta abriendo
+  if (feedVivo || feedAbriendo) apagarFeed();
   feedFuente = fuente;
   prenderFeed().catch(function () {});
 }
@@ -1208,7 +1225,7 @@ document.getElementById("feed").addEventListener("click", function () {
 // Al perder el foco (p.ej. tocar Zettle en split) se apaga: ahorra bateria y
 // evita el cuadro congelado. Al volver, la cajera re-elige.
 document.addEventListener("visibilitychange", function () {
-  if (document.hidden && feedVivo) apagarFeed();
+  if (document.hidden && (feedVivo || feedAbriendo)) apagarFeed();   // tambien la que venia en camino
 });
 
 function capturarCuadro() {
