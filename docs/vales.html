@@ -498,7 +498,10 @@ function valeAbajoHTML(V) {
     for (i = 0; i < V.duda.length; i++) h += '<button onclick="eligeMonto(' + Number(V.duda[i]) + ')">' + p(V.duda[i]) + "</button>";
     h += "</div></div>";
   }
-  for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) + "</div>";
+  // (307) La fecha del papel la leyo el lector. Si lo que estuvo mal fue la lectura, la cajera lo dice con
+  // un toque y el vale no queda marcado "la fecha escrita puede estar mal".
+  for (i = 0; i < avisos.length; i++) h += '<div class="aviso a">' + esc(avisos[i]) +
+    (r.fecha_escrita && /^En el vale dice/.test(avisos[i]) ? '<button onclick="papelDiceHoy()">En el vale sí dice la fecha de hoy</button>' : "") + "</div>";
   if (V.revisando) h += '<div class="muted centro" style="margin-bottom:10px">Revisando…</div>';
   else if (r.fallo) {
     // La revision no llego (sin red, tardo demasiado): siempre hay como reintentar (C-1).
@@ -769,6 +772,15 @@ function cambioVale(campo, valor) {
   revisarVale(campo === "tipo" || campo === "persona");   // estos dos cambian las casillas que hay
 }
 function eligeMonto(m) { VA.vale.monto = m; VA.duda = null; revisarVale(true); }
+// (307) "En el vale si dice la fecha de hoy": lo leido deja de viajar como fecha del papel. No cuenta como correccion.
+function papelDiceHoy() {
+  var V = VA, o;
+  if (!V) return;
+  V.vale.fecha = null;
+  if (V.original) { try { o = JSON.parse(V.original); o.fecha = null; V.original = JSON.stringify(o); } catch (e) {} }
+  V.noGuardo = null;
+  revisarVale(true);
+}
 // (302) La cajera dice de que dia es: la leida, o la de hoy. Confirmar la que ya estaba no es corregir.
 function eligeFecha(f) {
   var V = VA;

@@ -1147,8 +1147,21 @@ function obtenerStreamDispositivo() {
 // Despacha segun la camara elegida. La Exterior (Reolink) NO cae al respaldo
 // sola: el boton dice exactamente que hace, y si falla la cajera toca "Camara
 // Tablet". Asi la eleccion siempre es explicita.
+// (307, auditoria del 20/dic) Si la camara de la tablet NUNCA contesta (ni exito ni error), el recuadro se
+// quedaba en "Abriendo la camara..." y cada toque a "Camara Tablet" se ignoraba. La Exterior ya cortaba a
+// los 12 s; la tablet corta a los 20 (la primera vez hay que aceptar el permiso). Una camara que llegue
+// despues del corte se apaga sola.
+var CAM_TABLET_CORTE_MS = 20000;
+function conCorte(p, ms) {
+  return new Promise(function (ok, mal) {
+    var listo = false;
+    var t = setTimeout(function () { if (listo) return; listo = true; mal(new Error("timeout")); }, ms);
+    p.then(function (s) { if (listo) { soltarStream(s); return; } listo = true; clearTimeout(t); ok(s); },
+           function (e) { if (listo) return; listo = true; clearTimeout(t); mal(e); });
+  });
+}
 function obtenerStream() {
-  if (feedFuente === "tablet") return obtenerStreamDispositivo();
+  if (feedFuente === "tablet") return conCorte(obtenerStreamDispositivo(), CAM_TABLET_CORTE_MS);
   return obtenerStreamReolink();
 }
 // (auditoria del 19/dic, C2) El TURNO de la camara. Abrir una camara tarda, y mientras tanto

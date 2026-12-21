@@ -810,7 +810,12 @@ function confirmarSimple() {
   var ok = $("#acc-ok"); ok.disabled = true;
   accion(cfg.ruta, cfg.cuerpo()).then(function (r) {
     if (ACC !== cfg) { if (r.ok) { toast(r.resumen || "Listo"); render(); } return; }   // F-4
-    if (!r.ok) { $("#acc-prev").innerHTML = pintarPrevia(r); ok.disabled = false; return; }
+    if (!r.ok) {
+      $("#acc-prev").innerHTML = pintarPrevia(r); ok.disabled = false;
+      // (307) la base no dejo cerrar por cortes sin cotejar que esta pagina no conocia: la semana se vuelve a pedir, para que salga su aviso
+      if (r.cortes && VISTA.n === "nomina" && typeof NOM !== "undefined") { NOM.fresco = false; render(); }
+      return;
+    }
     toast(r.resumen || "Listo"); cerrar(); render();
   }, function (e) { if (e && e.message === "codigo") return; if (ACC !== cfg) return; $("#acc-prev").innerHTML = errorHTML(e); ok.disabled = false; });
 }
@@ -4268,7 +4273,9 @@ function nomF4(n) { var t = String(n); return t.length >= 4 ? t : ("000" + t).sl
 function nomCorteTxt(dif) { var d = Number(dif) || 0; return d === 0 ? "cuadró" : (d > 0 ? "sobran " : "faltan ") + nomPesos(Math.abs(d)); }
 function nomCortesHTML(p) {
   var c = p.c || {}, l = c.cortes_lista || [], aMano = !!c.cortes_a_mano, auto = c.cortes_auto, hayAuto = auto !== null && auto !== undefined, i, x, det = "", nota, con = 0;
-  if (!(/^caj/i.test(p.puesto || "") || aMano || l.length)) return "";
+  // (307) En una semana ya cerrada sin cortes ni captura (las de antes de la 306) la casilla no sale:
+  // decia "Todavia no tiene ninguno" de semanas en que la regla aun no existia.
+  if (!(aMano || l.length || (/^caj/i.test(p.puesto || "") && !nomCerrada()))) return "";
   for (i = 0; i < l.length; i++) {
     x = l[i]; if (Number(x.dif)) con++;
     det += "<li>Corte " + h(nomF4(x.folio)) + " · " + h(nomDiaMes(x.fecha)) + ": " + (Number(x.dif) ? "<b>" + nomCorteTxt(x.dif) + "</b>" : "cuadró") + (x.cotejado ? "" : ' <span class="chip ambar">sin cotejar</span>') + "</li>";
@@ -4453,8 +4460,10 @@ function nomRepintar(sinNuevo) {
   if (!nomDetalleALaVista()) return;
   if (!p) { NOM.abierto = null; cerrar(); return; }
   t = nomTecleando();
+  var m = document.getElementById("modal"), y = m ? m.scrollTop : 0;   // (307) un boton ("Quitar") no repone el foco: sin esto el detalle volvia al principio
   abrir(nomDetalleHTML(p), true);
   nomReponer(t, sinNuevo);
+  if (m && y && !t.length) m.scrollTop = y;
 }
 function nomGuardar(cuerpo, sinNuevo) {
   var mi = ++NOM.seq, lunes = VISTA.lunes;
@@ -4555,7 +4564,7 @@ function nomListaHoy() {
 }
 function nomReabrir() {
   var d = NOM.d; if (!d) return;
-  abrirSimple("¿Reabrir la semana?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> vuelve a borrador para corregirla. Conserva las personas y la configuración con la que se cerró, así que mientras no cambies nada da el mismo total. Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, reabrir: true }, "Sí, reabrir");
+  abrirSimple("¿Reabrir la semana?", "La semana del <b>" + h(nomDiaMes(d.lunes)) + " al " + h(nomDiaMes(d.domingo)) + "</b> vuelve a borrador para corregirla. Conserva las personas y la configuración con la que se cerró, así que mientras no cambies nada da el mismo total (salvo las diferencias de corte de caja, que se vuelven a calcular con los cortes como estén hoy). Queda en la bitácora.", "/nomina-cerrar", { lunes: d.lunes, reabrir: true }, "Sí, reabrir");
 }
 
 // ---- recibos --------------------------------------------------------
