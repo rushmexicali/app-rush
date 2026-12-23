@@ -5117,6 +5117,23 @@ function cchP(n) {   // pesos con centavos solo cuando los hay
 }
 // A cuatro cifras, y NUNCA recortado: un folio mal leido de cinco o seis se muestra completo (C-15; vale_f4 en la 267).
 function cchF4(n) { if (n == null) return "—"; var t = String(n); return t.length >= 4 ? t : ("000" + t).slice(-4); }
+// Los folios cancelados, en un renglon plegado: los seguidos con la misma nota van juntos
+// ("Vales 540 a 600 (sin usar)"). El 23/dic se cancelaron 61 de golpe y salian uno por uno.
+function cchCanceladosHTML(canc) {
+  if (!canc || !canc.length) return "";
+  var g = [], i, c, u, s = "";
+  for (i = 0; i < canc.length; i++) {
+    c = canc[i]; u = g.length ? g[g.length - 1] : null;
+    if (u && u.clase === c.clase && u.nota === (c.nota || "") && num(c.folio) === u.fin + 1) u.fin = num(c.folio);
+    else g.push({ clase: c.clase, nota: c.nota || "", ini: num(c.folio), fin: num(c.folio) });
+  }
+  for (i = 0; i < g.length; i++) {
+    u = g[i];
+    s += "<div>" + (u.clase === "corte" ? "Corte" : "Vale") + (u.fin > u.ini ? (u.clase === "corte" ? "es " : "s ") : " ") +
+      (u.clase === "corte" ? cchF4(u.ini) : h(u.ini)) + (u.fin > u.ini ? " a " + (u.clase === "corte" ? cchF4(u.fin) : h(u.fin)) : "") + (u.nota ? " (" + h(u.nota) + ")" : "") + "</div>";
+  }
+  return '<details class="muted chico-t" style="margin-top:10px"><summary>Cancelados: ' + (canc.length === 1 ? "1 folio" : canc.length + " folios") + ' · Ver</summary><div style="margin-top:6px">' + s + "</div></details>";
+}
 function cchTipo(t) { return t === "adelanto" ? "Adelanto de nómina" : t === "prestamo" ? "Préstamo" : t === "gasto" ? "Gasto o compra" : "Otro"; }
 function cchCat(c) { c = String(c || "otro"); return c.charAt(0).toUpperCase() + c.slice(1); }
 function cchDeQue(v) { return v.tipo === "adelanto" || v.tipo === "prestamo" ? (v.persona || "—") : cchCat(v.categoria) + (v.concepto ? " · " + v.concepto : ""); }
@@ -5259,11 +5276,7 @@ function cchHTML(v, d) {
     s += "</table>";
     if (fv.length > 60 || fc.length > 60) s += '<div class="muted chico-t" style="margin-top:6px">Hay más: se muestran los primeros 60 de cada uno.</div>';
   }
-  if (canc.length) {
-    s += '<div class="muted chico-t" style="margin-top:10px">Cancelados (se echaron a perder): ';
-    for (i = 0; i < canc.length; i++) s += (i ? " · " : "") + (canc[i].clase === "corte" ? "corte " + cchF4(canc[i].folio) : "vale " + h(canc[i].folio)) + (canc[i].nota ? " (" + h(canc[i].nota) + ")" : "");
-    s += "</div>";
-  }
+  s += cchCanceladosHTML(canc);
   s += '</div><div class="card"><h2>Salidas del mes <span class="mini">— sin los vales cancelados</span></h2><table><tr><th>Qué</th><th class="num">Vales</th><th class="num">Total</th></tr>';
   s += '<tr><td>Adelantos y préstamos</td><td class="num">' + h(num(adel.n)) + '</td><td class="num">' + cchP(adel.total) + "</td></tr>";
   for (i = 0; i < gastos.length; i++) s += "<tr><td>" + h(cchCat(gastos[i].categoria)) + '</td><td class="num">' + h(num(gastos[i].n)) + '</td><td class="num">' + cchP(gastos[i].total) + "</td></tr>";
