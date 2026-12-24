@@ -114,6 +114,7 @@ var CO = null;         // el corte que se esta confirmando: { corte, lectura, no
 var PASO = 0;          // cada consulta de revision lleva su numero: una respuesta vieja no pisa a una nueva
 var ENVIANDO = false;
 var FOTO_PARA = null;  // "vale" | "corte": para quien es la foto que se esta tomando
+var FOTO_CUAL = null;   // (311) cual ticket se vuelve a tomar
 var FOTO_DE = "cam";   // "cam" (la camara) o "gal" (una foto que ya estaba en el telefono)
 var EN = "";           // la pantalla que se ve: "inicio" | "vale" | "corte" | "" (cualquier otra). Una respuesta
                        // que llega tarde solo pinta si la suya sigue a la vista (auditoria del 6/dic, C-7).
@@ -343,8 +344,9 @@ function alVolver() {
    que ya esta en el telefono (10/dic/2026, pedido del dueno). Lo demas es identico:
    la foto elegida se achica, se lee y se sube por el mismo camino. Debajo de cada
    boton que abre la camara va su boton chico de galeria (galBtn). */
-function tomar(para, deGaleria) {
+function tomar(para, deGaleria, cual) {
   FOTO_PARA = para;
+  FOTO_CUAL = cual === undefined ? null : cual;   // (311) cual ticket se cambia; null = uno mas
   FOTO_DE = deGaleria ? "gal" : "cam";
   // (281) Antes de abrir la camara para la evidencia se guarda el vale a medias: si
   // el telefono recarga la pagina al volver, el vale ya leido no se pierde.
@@ -425,7 +427,7 @@ function fotoElegida() {
   var c = $(FOTO_DE === "gal" ? "gal" : "cam"), a = c.files && c.files[0], para = FOTO_PARA;
   if (!a) return;
   // (281) La evidencia no se lee ni cambia de pantalla: se sube y el vale sigue a la vista.
-  if (para === "evidencia" || para === "ticket") { evidenciaElegida(a, para === "ticket" ? "tick" : "evid"); return; }
+  if (para === "evidencia" || para === "ticket") { evidenciaElegida(a, para === "ticket" ? "tick" : "evid", FOTO_CUAL); return; }
   // Si hay un corte en curso (su foto otra vez, o un vale pedido desde el), "Volver" regresa a el (C-8).
   var volver = CO && (para === "corte" || para === "valeDelCorte" || (VA && VA.paraCorte)) ? "alCorte()" : "inicio()";
   leyendo("Preparando la foto…", null);
@@ -451,7 +453,7 @@ function leerVale(url, paraCorte) {
   // (281) "Tomar otra foto" del vale no pierde la evidencia que ya se subio.
   // Cualquiera que sea su estado: si estaba subiendo, la misma subida termina sobre el vale releido (D3).
   var evids = VA && VA.evids ? VA.evids : [];   // (294) todas las evidencias
-  var tick = VA && VA.tick ? VA.tick : null;   // (284) y tampoco la del ticket
+  var ticks = VA && VA.ticks ? VA.ticks : [];   // (284, 311) y tampoco los tickets
   leyendo("Leyendo el vale…", url);
   llamar("/vale-leer", { imagen: url.slice(url.indexOf(",") + 1) }, 80).then(function (d) {
     var dm = d.duda_monto || [], duda = [], i;
@@ -459,7 +461,7 @@ function leerVale(url, paraCorte) {
     for (i = 0; i < dm.length; i++) if (dm[i] !== null && dm[i] !== undefined && Number(dm[i]) > 0) duda.push(Number(dm[i]));
     VA = { vale: d.vale || {}, lectura: d.lectura || null, notas: d.notas || [], candidatos: d.candidatos || [],
            empleado_leido: d.empleado_leido || null, duda: duda.length ? duda : null, rev: d.revision || null,
-           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, tick: tick, dudaFecha: !!d.duda_fecha, fechaOk: null, hoy: (d.revision && d.revision.hoy) || null };
+           foto: url, paraCorte: !!paraCorte, esperado: esperado, leido: !!d.leido, evids: evids, ticks: ticks, dudaFecha: !!d.duda_fecha, fechaOk: null, hoy: (d.revision && d.revision.hoy) || null };
     olvidarBorradorVale();
     (function (P) { girarFoto(url, d.arriba, 0.72, function (u) { fotoGirada(P, u, url); }); })(VA);
     fechaPorOmision(VA, VA.rev);
@@ -532,10 +534,14 @@ function valeAbajoHTML(V) {
    (294) El ticket ademas lo LEE el servidor, para cotejar su total contra el monto
    del vale. Aqui NO se muestra nada de eso (ni el total ni si coincide): lo dice el
    mensaje del grupo. Por eso la subida del ticket tarda unos segundos mas.
-   VA.evids = [foto, ...]   VA.tick = foto | null
-   foto = { estado: "subiendo" | "lista" | "fallo", url, path, error, n }
-   `cual` es "evid" o "tick"; `i` dice cual evidencia (solo para "evid"). */
+   (311) Los tickets tambien pueden ser varios (uno por foto): el servidor los suma antes
+   de cotejar. Si uno parece ser el mismo que otro de ESTE vale, el servidor contesta cual
+   (`repetido_de`) y aqui se avisa; es lo unico de la lectura que ve la cajera.
+   VA.evids = [foto, ...]   VA.ticks = [foto, ...]
+   foto = { estado: "subiendo" | "lista" | "fallo", url, path, error, n, rep }
+   `cual` es "evid" o "tick"; `i` dice cual de ellas. */
 var MAX_EVID = 5;   // el mismo tope que vale_max_evidencias() en la base
+var MAX_TICK = 4;   // el mismo tope que vale_max_tickets() en la base
 var EXTRA = {
   evid: { para: "evidencia", ruta: "/vale-evidencia", llave: "evidencia_path", id: "v-evid", tit: "Foto de evidencia",
           agregar: "Agregar foto de evidencia", sub: "opcional: lo que se compró (el producto, la pieza)",
@@ -543,63 +549,70 @@ var EXTRA = {
           quitar: "Quitar evidencia", fallo: "No se pudo subir la evidencia.", sin: "sin ella", espera: "la foto de evidencia" },
   tick: { para: "ticket", ruta: "/vale-ticket", llave: "ticket_path", id: "v-tick", tit: "Foto del ticket",
           agregar: "Agregar foto del ticket", sub: "opcional: el ticket o la nota de la compra",
-          otra: "Tomar otro ticket", quitar: "Quitar ticket", fallo: "No se pudo subir el ticket.", sin: "sin él", espera: "la foto del ticket" }
+          otraMas: "Agregar otro ticket", otra: "Tomarla otra vez", quitar: "Quitar ticket", fallo: "No se pudo subir el ticket.", sin: "sin él", espera: "la foto del ticket" }
 };
 function evidsDe(V) { return V && V.evids ? V.evids : []; }
-function fotoExtra(V, cual, i) { return !V ? null : cual === "tick" ? (V.tick || null) : (evidsDe(V)[i || 0] || null); }
+function ticksDe(V) { return V && V.ticks ? V.ticks : []; }
+function extrasDe(V, cual) { return cual === "tick" ? ticksDe(V) : evidsDe(V); }
+function fotoExtra(V, cual, i) { return extrasDe(V, cual)[i || 0] || null; }
 function estaSubiendo(e) { return !!(e && e.estado === "subiendo"); }
 function estaLista(e) { return !!(e && e.estado === "lista" && e.path); }
 function extraSubiendo(V, cual) {
-  var l, i;
-  if (cual === "tick") return estaSubiendo(V && V.tick);
-  l = evidsDe(V);
+  var l = extrasDe(V, cual), i;
   for (i = 0; i < l.length; i++) if (estaSubiendo(l[i])) return true;
   return false;
 }
 // Alguna sigue subiendo: mientras tanto no se guarda (las fotos van juntas).
 function evidSubiendo(V) { return extraSubiendo(V, "evid") || extraSubiendo(V, "tick"); }
-// Las rutas de las evidencias que de verdad se subieron, en orden.
-function evidListas(V) {
-  var l = evidsDe(V), r = [], i;
+// Las rutas de las fotos que de verdad se subieron, en orden.
+function extraListas(V, cual) {
+  var l = extrasDe(V, cual), r = [], i;
   for (i = 0; i < l.length; i++) if (estaLista(l[i])) r.push(l[i].path);
   return r;
 }
-function extraLista(V, cual) { return cual === "tick" ? estaLista(V && V.tick) : evidListas(V).length > 0; }
+function evidListas(V) { return extraListas(V, "evid"); }
+function tickListas(V) { return extraListas(V, "tick"); }
 // Esa foto sigue siendo de ESTE vale (no se quito, no se cambio, no es otro vale).
 function sigueExtra(e) {
   var l, i;
   if (!VA || !e) return false;
-  if (VA.tick === e) return true;
-  l = evidsDe(VA);
+  l = evidsDe(VA).concat(ticksDe(VA));
   for (i = 0; i < l.length; i++) if (l[i] === e) return true;
   return false;
 }
-// El recuadro de UNA foto. `args` son los argumentos de sus botones: "'tick'" o "'evid',2".
-function extraCajaHTML(X, e, tit, args, cambiar) {
+// (311) De cual ticket de este vale es repetido (1, 2...), o 0. Si aquel ya se quito, ya no hay repetido.
+function repetidoDe(V, e) {
+  var l = ticksDe(V), i;
+  if (!estaLista(e) || !e.rep) return 0;
+  for (i = 0; i < l.length; i++) if (l[i] !== e && l[i].path === e.rep) return i + 1;
+  return 0;
+}
+// El recuadro de UNA foto. `args` son los argumentos de sus botones: "'tick',0" o "'evid',2". `cambiar`: cual ticket se
+// puede volver a tomar en su mismo lugar (las evidencias se quitan y se agregan). `rep`: de cual ticket es repetido.
+function extraCajaHTML(X, e, tit, args, cambiar, rep) {
   var h = '<div class="caja"><div class="fila"><span class="et">' + tit + '</span><span class="va">' +
       (e.estado === "subiendo" ? "subiendo…" : e.estado === "lista" ? "lista ✓" : "no se subió") + "</span></div>";
   if (e.url) h += '<img class="mini" alt="" src="' + e.url + '">';
   if (e.estado === "fallo")
     h += '<div class="aviso r"><b>' + X.fallo + "</b> " + esc(punto(e.error || "Intenta otra vez")) + " Puedes intentar otra vez o guardar el vale " + X.sin + "." +
          (e.url ? '<button onclick="subirEvidencia(' + args + ')">Intentar otra vez</button>' : "") + "</div>";
+  if (rep) h += '<div class="aviso a"><b>Parece el mismo ticket que el ' + rep + ".</b> Si lo subiste dos veces, quita este.</div>";
   if (e.estado !== "subiendo") {
-    if (cambiar) h += '<div class="dos"><button onclick="tomar(\'' + X.para + '\')">' + X.otra + '</button><button onclick="quitarEvidencia(' + args + ')">' + X.quitar + "</button></div>" + galBtn(X.para);
+    if (cambiar !== null) h += '<div class="dos"><button onclick="tomar(\'' + X.para + '\',false,' + cambiar + ')">' + X.otra + '</button><button onclick="quitarEvidencia(' + args + ')">' + X.quitar + "</button></div>";
     else h += '<button style="width:100%" onclick="quitarEvidencia(' + args + ')">' + X.quitar + "</button>";
   }
   return h + "</div>";
 }
 function valeEvidHTML(V, cual) {
-  var k = cual || "evid", X = EXTRA[k], l, i, h = "";
-  if (k === "tick") {
-    if (!V.tick) return '<button class="grande b-liso" onclick="tomar(\'' + X.para + '\')">' + X.agregar + "<small>" + X.sub + "</small></button>" + galBtn(X.para);
-    return extraCajaHTML(X, V.tick, X.tit, "'tick'", true);
-  }
-  // (294) Las evidencias pueden ser varias: un recuadro por foto y, debajo, el boton para agregar otra.
-  l = evidsDe(V);
-  for (i = 0; i < l.length; i++) h += extraCajaHTML(X, l[i], l.length > 1 ? X.tit + " " + (i + 1) + " de " + l.length : X.tit, "'evid'," + i, false);
-  if (l.length >= MAX_EVID) return h + '<div class="muted centro" style="margin-bottom:10px">Ya son ' + MAX_EVID + " fotos de evidencia: es el máximo.</div>";
+  // (294, 311) Pueden ser varias: un recuadro por foto y, debajo, el boton para agregar otra.
+  var k = cual || "evid", X = EXTRA[k], tk = k === "tick", l = extrasDe(V, k), max = tk ? MAX_TICK : MAX_EVID, i, h = "";
+  for (i = 0; i < l.length; i++)
+    h += extraCajaHTML(X, l[i], l.length > 1 ? X.tit + " " + (i + 1) + " de " + l.length : X.tit, "'" + k + "'," + i, tk ? i : null, tk ? repetidoDe(V, l[i]) : 0);
+  if (l.length >= max) return h + '<div class="muted centro" style="margin-bottom:10px">Ya son ' + max + (tk ? " tickets" : " fotos de evidencia") + ": es el máximo.</div>";
+  // Mientras un ticket sube no se ofrece otro: el servidor compara el nuevo contra los que YA subieron.
+  if (tk && extraSubiendo(V, k)) return h;
   return h + '<button class="grande b-liso" onclick="tomar(\'' + X.para + '\')">' + (l.length ? X.otraMas : X.agregar) + "<small>" +
-         (l.length ? "opcional: puedes subir hasta " + MAX_EVID : X.sub) + "</small></button>" + galBtn(X.para);
+         (l.length ? (tk ? "opcional: un ticket por foto, hasta " : "opcional: puedes subir hasta ") + max : X.sub) + "</small></button>" + galBtn(X.para);
 }
 // Solo los pedazos que dependen de estas fotos: sus dos recuadros y el boton de guardar.
 function retocarEvid() {
@@ -608,16 +621,18 @@ function retocarEvid() {
   if (!a || !t || !b || V.forma !== "normal") { confirmarVale(true); return; }
   a.innerHTML = valeEvidHTML(V, "evid"); t.innerHTML = valeEvidHTML(V, "tick"); b.innerHTML = valeAbajoHTML(V);
 }
-// Una foto nueva: el ticket reemplaza al que hubiera; una evidencia se AGREGA a la lista.
-function evidenciaElegida(archivo, cual) {
-  var V = VA, k = cual || "evid", e;
+// Una foto nueva se AGREGA a su lista; con `cambia` (311) ocupa el lugar de ese ticket.
+function evidenciaElegida(archivo, cual, cambia) {
+  var V = VA, k = cual || "evid", e, l;
   if (!V) return;
   e = { estado: "subiendo", url: null, path: null, error: null, n: 0 };
-  if (k === "tick") V.tick = e;
+  if (!V.evids) V.evids = [];
+  if (!V.ticks) V.ticks = [];
+  l = k === "tick" ? V.ticks : V.evids;
+  if (cambia !== null && cambia !== undefined && l[cambia]) l[cambia] = e;
   else {
-    if (!V.evids) V.evids = [];
-    if (V.evids.length >= MAX_EVID) return;
-    V.evids.push(e);
+    if (l.length >= (k === "tick" ? MAX_TICK : MAX_EVID)) return;
+    l.push(e);
   }
   retocarEvid();
   achicar(archivo, 1600, 0.72, function (url) {
@@ -635,15 +650,17 @@ function subirEvidencia(cual, i) {
   if (e) subirFotoExtra(k, e);
 }
 function subirFotoExtra(k, e) {
-  var X = EXTRA[k], mi;
+  var X = EXTRA[k], mi, cuerpo;
   if (!e || !e.url) return;
   mi = ++e.n;
   e.estado = "subiendo"; e.error = null;
   retocarEvid();
-  llamar(X.ruta, { imagen: e.url.slice(e.url.indexOf(",") + 1) }, 60).then(function (d) {
+  cuerpo = { imagen: e.url.slice(e.url.indexOf(",") + 1) };
+  if (k === "tick") cuerpo.otros = tickListas(VA);   // (311) para que diga si es el mismo que uno de ellos
+  llamar(X.ruta, cuerpo, 60).then(function (d) {
     if (!sigueExtra(e) || e.n !== mi) return;     // se quito, se cambio o ya es otro vale
     if (!d[X.llave]) { e.estado = "fallo"; e.error = "El servidor no contestó bien"; retocarEvid(); return; }
-    e.estado = "lista"; e.path = d[X.llave];
+    e.estado = "lista"; e.path = d[X.llave]; e.rep = typeof d.repetido_de === "string" ? d.repetido_de : null;
     retocarEvid();
   }, function (er) {
     if (!sigueExtra(e) || e.n !== mi || er.message === "NIP") return;
@@ -653,25 +670,24 @@ function subirFotoExtra(k, e) {
 }
 function quitarEvidencia(cual, i) {
   if (!VA) return;
-  if ((cual || "evid") === "tick") VA.tick = null;
-  else if (VA.evids) VA.evids.splice(i || 0, 1);
+  extrasDe(VA, cual || "evid").splice(i || 0, 1);
   retocarEvid();
 }
 // Lo que dice el vale retomado tras recargar la pagina: cuales fotos ya estan y cuales hay que tomar otra vez.
 function retomadoTxt(V) {
-  var hay = [], falta = [], n = evidsDe(V).length;
+  var hay = [], falta = [], n = evidsDe(V).length, t = ticksDe(V).length;
   if (n) hay.push(n === 1 ? "la de evidencia" : "las " + n + " de evidencia"); else falta.push("la de evidencia");
-  if (V.tick) hay.push("la del ticket"); else falta.push("la del ticket");
+  if (t) hay.push(t === 1 ? "la del ticket" : "las de los " + t + " tickets"); else falta.push("la del ticket");
   return "Recuperé el vale que estabas subiendo. Su foto ya está guardada" + (hay.length ? ", y " + hay.join(" y ") + " también" : "") +
          (falta.length ? "; si ibas a agregar " + falta.join(" o ") + ", tómala otra vez" : "") + ".";
 }
-// Con cuales fotos de mas quedo guardado un vale. `evidencia`: cuantas (o true = una).
+// Con cuales fotos de mas quedo guardado un vale. `evidencia` y `ticket`: cuantas (o true = una).
 function fotosDeMasTxt(evidencia, ticket) {
-  var n = evidencia === true ? 1 : (Number(evidencia) || 0),
-      ev = n > 1 ? "sus " + n + " fotos de evidencia" : "su foto de evidencia";
-  if (n && ticket) return "<br>Se guardó con " + ev + " y la del ticket.";
+  var n = evidencia === true ? 1 : (Number(evidencia) || 0), m = ticket === true ? 1 : (Number(ticket) || 0),
+      tk = m > 1 ? "las de los " + m + " tickets" : "la del ticket", ev = n > 1 ? "sus " + n + " fotos de evidencia" : "su foto de evidencia";
+  if (n && m) return "<br>Se guardó con " + ev + " y " + tk + ".";
   if (n) return "<br>Se guardó con " + ev + ".";
-  if (ticket) return "<br>Se guardó con la foto del ticket.";
+  if (m) return "<br>Se guardó con " + (m > 1 ? "las fotos de los " + m + " tickets" : "la foto del ticket") + ".";
   return "";
 }
 /* El vale a medias se guarda en el telefono justo antes de abrir la camara para la
@@ -684,7 +700,7 @@ function guardarBorradorVale() {
     localStorage.setItem("rush_vales_vale", JSON.stringify({ en: new Date().getTime(), de: INI && INI.quien ? INI.quien : null,
       vale: V.vale, lectura: V.lectura, notas: V.notas, candidatos: V.candidatos, empleado_leido: V.empleado_leido, duda: V.duda,
       leido: V.leido, original: V.original, tocoFecha: !!V.tocoFecha, dudaFecha: !!V.dudaFecha, fechaOk: V.fechaOk || null,
-      evids: evidListas(V), tick: extraLista(V, "tick") ? V.tick.path : null }));
+      evids: evidListas(V), ticks: ticksDeGuardar(V) }));
   } catch (e) {}
 }
 function olvidarBorradorVale() { try { localStorage.removeItem("rush_vales_vale"); } catch (e) {} }
@@ -693,6 +709,18 @@ function evidsDeBorrador(d) {
   var l = d && d.evids && d.evids.length ? d.evids : (d && d.evid ? [d.evid] : []), r = [], i;
   for (i = 0; i < l.length && r.length < MAX_EVID; i++)
     if (typeof l[i] === "string" && l[i]) r.push({ estado: "lista", url: null, path: l[i], error: null, n: 0 });
+  return r;
+}
+// (311) Los tickets de un vale a medias, con el aviso de repetido; `tick` es de un borrador de antes.
+function ticksDeGuardar(V) {
+  var l = ticksDe(V), r = [], i;
+  for (i = 0; i < l.length; i++) if (estaLista(l[i])) r.push({ path: l[i].path, rep: l[i].rep || null });
+  return r;
+}
+function ticksDeBorrador(d) {
+  var l = d && d.ticks && d.ticks.length ? d.ticks : (d && d.tick ? [{ path: d.tick }] : []), r = [], i;
+  for (i = 0; i < l.length && r.length < MAX_TICK; i++)
+    if (l[i] && typeof l[i].path === "string" && l[i].path) r.push({ estado: "lista", url: null, path: l[i].path, error: null, n: 0, rep: l[i].rep || null });
   return r;
 }
 function recuperarVale() {
@@ -706,7 +734,7 @@ function recuperarVale() {
          duda: d.duda || null, rev: null, foto: null, paraCorte: false, esperado: null, leido: d.leido !== false, original: d.original || JSON.stringify(d.vale),
          tocoFecha: !!d.tocoFecha, dudaFecha: !!d.dudaFecha, fechaOk: d.fechaOk || null, retomado: true,
          evids: evidsDeBorrador(d),
-         tick: d.tick ? { estado: "lista", url: null, path: d.tick, error: null, n: 0 } : null };
+         ticks: ticksDeBorrador(d) };
   revisarVale(true);
   return true;
 }
@@ -817,7 +845,7 @@ function revisarVale(entera) {
     // Se intento guardar y la respuesta se perdio: si la base dice que ESE vale ya
     // lo subio esta misma cajera hoy, con el mismo tipo y monto, si quedo (C-1).
     if (d.repetido && d.ya_guardado && V.intento !== undefined && V.intento !== null && Number(V.intento) === Number(V.vale.folio)) {
-      valeGuardado(V, { folio: d.folio || V.vale.folio, mensaje: d.mensaje, evidencias: evidListas(V).length, ticket: extraLista(V, "tick") });
+      valeGuardado(V, { folio: d.folio || V.vale.folio, mensaje: d.mensaje, evidencias: evidListas(V).length, tickets: tickListas(V).length });
       return;
     }
     llena = fechaPorOmision(V, d);
@@ -832,7 +860,8 @@ function revisarVale(entera) {
 }
 function valeGuardado(V, d) {
   var h = '<div class="aviso v"><b>Vale ' + esc(d.folio) + " guardado.</b><br>" + esc(d.mensaje || "") +
-          fotosDeMasTxt(d.evidencias !== undefined && d.evidencias !== null ? d.evidencias : d.evidencia, d.ticket) + "</div>";
+          fotosDeMasTxt(d.evidencias !== undefined && d.evidencias !== null ? d.evidencias : d.evidencia,
+                        d.tickets !== undefined && d.tickets !== null ? d.tickets : d.ticket) + "</div>";
   olvidarBorradorVale();
   h += V.paraCorte ? '<button class="grande b-verde" onclick="volverAlCorte()">Volver al corte</button>'
                    : '<button class="grande b-azul" onclick="tomar(\'vale\')">Subir otro vale</button>' + galBtn("vale") + '<button class="grande" onclick="terminar()">Terminar</button>';
@@ -847,7 +876,7 @@ function guardarVale() {
   cuerpo.lectura = V.lectura;
   // (281) La evidencia viaja solo si de verdad se subio; una que fallo no detiene el vale.
   cuerpo.evidencias = evidListas(V);   // (294) todas las que se subieron, en orden
-  cuerpo.ticket_path = extraLista(V, "tick") ? V.tick.path : null;   // (284)
+  cuerpo.tickets = tickListas(V);   // (284; 311: todos los que se subieron, en orden)
   cuerpo.corregido = !V.leido || JSON.stringify(V.vale) !== V.original;
   ENVIANDO = true; V.noGuardo = null;
   leyendo("Guardando el vale…", null);

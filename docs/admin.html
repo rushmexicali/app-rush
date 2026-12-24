@@ -5321,10 +5321,10 @@ function cchFoto(clase, folio, hay, caducada) {
 // respuesta de la foto del vale se descartaría. `clase`: "evidencia" (por omisión) o "ticket".
 // (294) `n` y `de`: cuál evidencia de cuántas (un vale puede traer varias). La primera conserva el id y la dirección de siempre.
 function cchEvidencia(folio, hay, caducada, clase, n, de) {
-  var tk = clase === "ticket", id = tk ? "cch-tick" : "cch-evid" + (n > 1 ? "-" + n : ""), nom = tk ? "del ticket" : "de evidencia" + (de > 1 ? " " + n + " de " + de : "");
+  var tk = clase === "ticket", id = (tk ? "cch-tick" : "cch-evid") + (n > 1 ? "-" + n : ""), nom = (tk ? "del ticket" : "de evidencia") + (de > 1 ? " " + n + " de " + de : "");
   if (!hay) return caducada ? '<div class="muted chico-t" style="margin-top:8px">La foto ' + nom + " se borró al cumplir su plazo de guardado.</div>" : "";
   var mi = CCH.modal;
-  pedirJSON("/caja-foto?clase=" + (tk ? "ticket" : "evidencia") + "&folio=" + folio + (!tk && n > 1 ? "&n=" + n : "")).then(function (d) {
+  pedirJSON("/caja-foto?clase=" + (tk ? "ticket" : "evidencia") + "&folio=" + folio + (n > 1 ? "&n=" + n : "")).then(function (d) {
     var el = document.getElementById(id);
     if (mi !== CCH.modal || !el) return;
     el.innerHTML = '<a href="' + h(d.url) + '" target="_blank" rel="noopener"><img alt="Foto ' + nom + '" src="' + h(d.url) + '" style="max-width:100%;max-height:420px;border-radius:8px;border:1px solid var(--borde);display:block;margin:0 auto"></a>';
@@ -5342,20 +5342,36 @@ function cchEvidencias(v) {
   for (i = 1; i <= de; i++) s += cchEvidencia(v.folio, true, false, "evidencia", i, de);
   return s;
 }
+// (311) Todos los tickets de un vale, en orden.
+function cchTickets(v) {
+  var de = v.tickets === undefined || v.tickets === null ? (v.ticket ? 1 : 0) : num(v.tickets), s = "", i;
+  if (de < 1) return cchEvidencia(v.folio, false, v.ticket_caducada, "ticket");
+  for (i = 1; i <= de; i++) s += cchEvidencia(v.folio, true, false, "ticket", i, de);
+  return s;
+}
 // (294) El ticket se lee al subirlo. Solo sale si la lectura fue de fiar; la cajera no lo ve.
+// (311) Con varios, el total es la suma; los repetidos se cuentan una vez y se dicen aparte.
 function cchTicketLeido(v) {
-  var d;
-  if (v.ticket_estado !== "coincide" && v.ticket_estado !== "difiere") return "";
+  var d, det = v.tickets_detalle || [], cuentan = [], sin = 0, av = "", i, x;
+  for (i = 0; i < det.length; i++) {
+    x = det[i];
+    if (!x.repetido) { cuentan.push(x.total === null || x.total === undefined ? "sin leer" : cchP(x.total)); if (x.total === null || x.total === undefined) sin++; }
+    if (x.repetido) av += cchLinea("", '<span class="chip rojo">repetido</span> El ticket ' + (i + 1) + " es el mismo que el " + h(x.repetido) + ": se contó una sola vez");
+    else if (x.igual_a) av += cchLinea("", '<span class="chip ambar">mismo importe</span> Los tickets ' + h(x.igual_a) + " y " + (i + 1) + ": revisa que no sea el mismo");
+    if (x.otro_vale) av += cchLinea("", '<span class="chip rojo">ya se usó</span> ' + (det.length > 1 ? "El ticket " + (i + 1) : "Ese ticket") + " también está en el vale " + h(x.otro_vale));
+  }
+  if (cuentan.length > 1 && sin) return cchLinea("Tickets leídos", cuentan.join(" + ") + ' <span class="chip">no se compararon</span> ' + (sin === 1 ? "uno no se pudo leer bien" : sin + " no se pudieron leer bien")) + av;
+  if (v.ticket_estado !== "coincide" && v.ticket_estado !== "difiere") return av;
   d = Math.abs(num(v.ticket_total) - num(v.monto));
-  return cchLinea("Ticket leído", cchP(v.ticket_total) + (v.ticket_estado === "coincide" ? ' <span class="chip verde">coincide con el vale</span>' + (d ? " (el vale va redondeado)" : "")
-                                                                                         : ' <span class="chip rojo">no coincide</span> diferencia de ' + cchP(d)));
+  return cchLinea(cuentan.length > 1 ? "Tickets leídos" : "Ticket leído", (cuentan.length > 1 ? cuentan.join(" + ") + " = " : "") + cchP(v.ticket_total) + (v.ticket_estado === "coincide" ? ' <span class="chip verde">coincide con el vale</span>' + (d ? " (el vale va redondeado)" : "")
+                                                                                         : ' <span class="chip rojo">no coincide</span> diferencia de ' + cchP(d))) + av;
 }
 function cchLinea(et, va) { return "<dt>" + et + "</dt><dd>" + va + "</dd>"; }
 function cchValeVer(folio) {
   var v = cchVale(folio), nomina, s;
   if (!v) return;
   nomina = v.tipo === "adelanto" || v.tipo === "prestamo";
-  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencias(v) + cchEvidencia(v.folio, v.ticket, v.ticket_caducada, "ticket") + '<dl class="kv" style="grid-template-columns:150px 1fr">';
+  s = "<h2>Vale " + h(v.folio) + (v.cancelado ? ' <span class="chip rojo">Cancelado</span>' : "") + "</h2>" + cchFoto("vale", v.folio, v.foto, v.foto_caducada) + cchEvidencias(v) + cchTickets(v) + '<dl class="kv" style="grid-template-columns:150px 1fr">';
   s += cchLinea("Qué es", cchTipo(v.tipo)) + cchLinea(nomina ? "Empleado" : "De qué", h(cchDeQue(v))) + cchLinea("Monto", "<b>" + cchP(v.monto) + "</b>") + cchTicketLeido(v) + cchLinea("Fecha del vale", h(fmtFecha(v.fecha)) + (v.fecha_escrita ? ' <span class="chip ambar">en el papel dice ' + h(fmtFecha(v.fecha_escrita)) + "</span> La fecha escrita puede estar mal: el vale quedó con la del día en que se subió." : ""));   // 305
   s += cchLinea("Lo subió", h(v.subio) + " · " + h(fmtFecha(v.creado_en)) + (v.corregido ? ' <span class="chip">corrigió la lectura</span>' : ""));
   s += cchLinea("Corte", v.corte ? cchF4(v.corte) : "todavía en ninguno");
@@ -6095,8 +6111,12 @@ function valEstado(c) {
   if ((c.correcciones || []).length) estado += ' <span class="chip">corregido</span>';
   estado += cchSinFoto(c);
   if (c.evidencia) estado += ' <span class="chip">' + (num(c.evidencias) > 1 ? "con " + num(c.evidencias) + " evidencias" : "con evidencia") + "</span>";   // 294: pueden ser varias
-  if (c.ticket) estado += ' <span class="chip">con ticket</span>';
-  if (c.ticket_estado === "difiere" && !c.cancelado) estado += ' <span class="chip rojo">el ticket no coincide</span>';   // 294: el ticket se leyó y dice otro monto
+  if (c.ticket) estado += ' <span class="chip">' + (num(c.tickets) > 1 ? "con " + num(c.tickets) + " tickets" : "con ticket") + "</span>";   // 311: pueden ser varios
+  if (c.ticket_estado === "difiere" && !c.cancelado) estado += ' <span class="chip rojo">' + (num(c.tickets) > 1 ? "los tickets no coinciden" : "el ticket no coincide") + "</span>";   // 294: el ticket se leyó y dice otro monto
+  for (var k = 0; k < (c.tickets_detalle || []).length && !c.cancelado; k++) {   // 311
+    if (c.tickets_detalle[k].otro_vale) estado += ' <span class="chip rojo">ticket ya usado en el ' + h(c.tickets_detalle[k].otro_vale) + "</span>";
+    if (c.tickets_detalle[k].repetido) estado += ' <span class="chip ambar">ticket repetido</span>';
+  }
   if (c.fecha_escrita && !c.cancelado) estado += ' <span class="chip ambar" title="La fecha escrita en el papel no era la del día en que se subió">en el papel: ' + h(fmtFecha(c.fecha_escrita)) + "</span>";   // 305
   return estado;
 }
